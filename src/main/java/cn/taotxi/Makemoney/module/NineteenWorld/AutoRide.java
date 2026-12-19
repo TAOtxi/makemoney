@@ -11,6 +11,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
 import cn.taotxi.Makemoney.Makemoney;
 import cn.taotxi.Makemoney.gui.GuiUtil;
+import cn.taotxi.Makemoney.util.StringUtil;
 import cn.taotxi.Makemoney.util.T;
 import cn.taotxi.Makemoney.util.TaskUtil;
 import cn.taotxi.Makemoney.util.game.GameUtil;
@@ -18,6 +19,7 @@ import cn.taotxi.Makemoney.util.help.HelpMenu;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
@@ -40,7 +42,6 @@ public class AutoRide {
         .entry("smoothHead <on|off>", MODULE_NAME + ".help.smoothHead")
         .entry("reset", MODULE_NAME + ".help.reset")
         .build();
-    private static boolean enabled = false;
     private static final Minecraft client = Minecraft.getInstance();
     private static final NineteenWorldConfig CONFIG = NineteenWorldConfig.getInstance();
     private static final String AUTORIDE_RUN_TASK = "autoRideRunTask";
@@ -50,11 +51,13 @@ public class AutoRide {
 
     public static void initialize() {
         registerCommand();
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) ->
+            TaskUtil.removeTimeTask(AUTORIDE_SHAKE_OFF_PLAYER_TASK));
 
         CONFIG.autoRideRunInterval.onChange(
             (oldValue, newValue) -> {
                 if (TaskUtil.hasTimeTask(AUTORIDE_RUN_TASK)) {
-                    TaskUtil.updateTimeTask(AUTORIDE_RUN_TASK, newValue);
+                    TaskUtil.resetNextRunTick(AUTORIDE_RUN_TASK);
                 }
             }
         );
@@ -66,34 +69,20 @@ public class AutoRide {
         );
         CONFIG.autoRideTargetPlayer.triggerConfigChange();
 
-        CONFIG.autoRideEnableShakeOffPlayer.onChange(
-            (oldValue, newValue) -> {
-                if (!newValue) {
-                    TaskUtil.removeTimeTask(AUTORIDE_SHAKE_OFF_PLAYER_TASK);
-                    return;
-                };
-
-                if (!TaskUtil.hasTimeTask(AUTORIDE_SHAKE_OFF_PLAYER_TASK)) {
-                    TaskUtil.createTimeTask(AUTORIDE_SHAKE_OFF_PLAYER_TASK, AutoRide::shakeOffPlayer, SHAKE_OFF_PLAYER_INTERVAL);
-                }
-
-                if (client.player == null || client.player.getPassengers().isEmpty()) return;
-                shakeOffPlayer();
-            }
-        );
+        CONFIG.autoRideEnableShakeOffPlayer.onChange((oldValue, newValue) ->
+            updateShakeOff(newValue && client.player != null && client.player.isVehicle()));
         CONFIG.autoRideEnableShakeOffPlayer.triggerConfigChange();
     }
 
     public static boolean isEnabled() {
-        return enabled;
+        return TaskUtil.hasTimeTask(AUTORIDE_RUN_TASK);
     }
 
     public static void setEnabled(boolean enabled) {
-        if (AutoRide.enabled == enabled) return;
+        if (isEnabled() == enabled) return;
 
-        AutoRide.enabled = enabled;
         if (enabled) {
-            TaskUtil.createTimeTask(AUTORIDE_RUN_TASK, AutoRide::tick, CONFIG.autoRideRunInterval.getValue());
+            TaskUtil.createTimeTask(AUTORIDE_RUN_TASK, AutoRide::tick, () -> Math.max(1, CONFIG.autoRideRunInterval.getValue()));
         } else {
             TaskUtil.removeTimeTask(AUTORIDE_RUN_TASK);
         }
@@ -101,7 +90,7 @@ public class AutoRide {
 
     private static void tick() {
         LocalPlayer player = client.player;
-        if (player == null) return;
+        if (player == null || !player.isAlive() || client.level == null || client.gameMode == null) return;
 
         if (player.isCrouching()) return;
         if (player.getVehicle() != null) return;
@@ -115,61 +104,73 @@ public class AutoRide {
         rideTargetPlayer(target);
     }
 
-    public static void shakeOffPlayer() {
+    private static void updateShakeOff(boolean hasPassengers) {
+        if (!hasPassengers) {
+            TaskUtil.removeTimeTask(AUTORIDE_SHAKE_OFF_PLAYER_TASK);
+            return;
+        }
+
+        // 首次收到骑乘包就尝试，玩家正在潜行、飞行时保留重试，乘客离开后即停。
+        if (!TaskUtil.hasTimeTask(AUTORIDE_SHAKE_OFF_PLAYER_TASK)) {
+            TaskUtil.createTimeTask(AUTORIDE_SHAKE_OFF_PLAYER_TASK, () -> {
+                if (client.player == null || !client.player.isVehicle()) {
+                    TaskUtil.removeTimeTask(AUTORIDE_SHAKE_OFF_PLAYER_TASK);
+                    return;
+                }
+                shakeOffPlayer();
+            }, SHAKE_OFF_PLAYER_INTERVAL);
+        }
+        shakeOffPlayer();
+    }
+
+    private static void shakeOffPlayer() {
         LocalPlayer player = client.player;
-        if (player == null) return;
+        if (player == null || !player.isAlive() || client.level == null) return;
         
         if (player.isCrouching()) return;
         if (player.getVehicle() != null) return;
         
-        // if (player.getPassengers().isEmpty()) return;
         if (player.getAbilities().flying) return;   // 飞行状态下无法潜行
 
         // TODO: 找到比较优雅让玩家潜行的方法
+        Input input = player.input.keyPresses;
+        if (input.shift()) return;
         Input shiftInput = new Input(
-            player.input.keyPresses.forward(),
-            player.input.keyPresses.backward(),
-            player.input.keyPresses.left(),
-            player.input.keyPresses.right(),
-            player.input.keyPresses.jump(),
-            true,
-            player.input.keyPresses.sprint()
+            input.forward(), input.backward(), input.left(), input.right(),
+            input.jump(), true, input.sprint()
         );
         player.connection.send(new ServerboundPlayerInputPacket(shiftInput));
-
-        Input cancelShiftInput = new Input(
-            player.input.keyPresses.forward(),
-            player.input.keyPresses.backward(),
-            player.input.keyPresses.left(),
-            player.input.keyPresses.right(),
-            player.input.keyPresses.jump(),
-            false,
-            player.input.keyPresses.sprint()
-        );
-        player.connection.send(new ServerboundPlayerInputPacket(cancelShiftInput));
+        player.connection.send(new ServerboundPlayerInputPacket(input));
     }
 
-    public static void onEntityRidePlayer(ClientboundSetPassengersPacket clientboundSetPassengersPacket) {
-        if (clientboundSetPassengersPacket.getVehicle() != client.player.getId()) return;
+    public static void onEntityRidePlayer(ClientboundSetPassengersPacket packet) {
+        if (client.player == null || packet.getVehicle() != client.player.getId()) return;
         if (!CONFIG.autoRideEnableShakeOffPlayer.getValue()) return;
-        shakeOffPlayer();
+        // 注入点在 vanilla 更新本地乘客列表之前，此时以包内数据为准。
+        updateShakeOff(packet.getPassengers().length > 0);
     }
 
     private static Player findTargetPlayer() {
         LocalPlayer player = client.player;
-        List<String> onlinePlayers = GameUtil.getOnlinePlayerNames();
-        return client.level.getNearestPlayer(
-            player.getX(), player.getY(), player.getZ(), player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE) * 1.5,
-            cow -> {
-                if (
-                    targetPlayer.isEmpty() && 
-                    cow != player && 
-                    onlinePlayers.contains(cow.getName().getString())
-                ) {
-                    return true;
-                }
-                return cow != player && cow.getName().getString().equals(targetPlayer);
-            });
+        double range = player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE) * 1.5;
+        double bestDistance = range * range;
+        Player nearest = null;
+        for (Player candidate : client.level.players()) {
+            if (candidate == player || !candidate.isAlive()) continue;
+            double distance = candidate.distanceToSqr(player);
+            if (distance >= bestDistance) continue;
+
+            String name = candidate.getPlainTextName();
+            if (targetPlayer.isEmpty()) {
+                // 仅检查更近的候选人，沿用合法名称过滤，并按 UUID 排除已从在线列表移除的 NPC。
+                if (!StringUtil.isValidName(name) || player.connection.getPlayerInfo(candidate.getUUID()) == null) continue;
+            } else if (!name.equals(targetPlayer)) {
+                continue;
+            }
+            bestDistance = distance;
+            nearest = candidate;
+        }
+        return nearest;
     }
 
     private static void rideTargetPlayer(Player playerCow) {
@@ -204,7 +205,7 @@ public class AutoRide {
                             return 1;
                         })))
                 .then(ClientCommands.literal("interval")
-                    .then(ClientCommands.argument("interval", IntegerArgumentType.integer())
+                    .then(ClientCommands.argument("interval", IntegerArgumentType.integer(1))
                         .executes(context -> {
                             int interval = context.getArgument("interval", Integer.class);
                             CONFIG.autoRideRunInterval.setValue(interval);
@@ -213,8 +214,7 @@ public class AutoRide {
                             return 1;
                         })))
                 .then(ClientCommands.literal("reset").executes(context -> {
-                    CONFIG.resetConfig();
-                    setEnabled(false);
+                    resetConfig();
                     context.getSource().sendFeedback(T.tl("autoride.reset.message"));
                     return 1;
                 }))
