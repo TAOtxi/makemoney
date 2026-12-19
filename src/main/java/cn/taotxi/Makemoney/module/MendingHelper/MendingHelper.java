@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -39,6 +40,15 @@ public class MendingHelper {
         AutoMendingReplace.initialize();
         AutoDecompose.initialize();
         AutoRepair.initialize();
+    }
+
+    static boolean canUseInventory(Minecraft client) {
+        // 原版背包界面也使用 inventoryMenu，单靠 hasContainerOpen 无法排除手动整理物品。
+        return client.player != null && client.level != null && client.gameMode != null
+            && client.getConnection() != null && client.player.isAlive() && !client.player.isSpectator()
+            && !client.player.isUsingItem() && !client.player.hasContainerOpen()
+            && !(client.gui.screen() instanceof AbstractContainerScreen<?>)
+            && client.player.inventoryMenu.getCarried().isEmpty();
     }
 
     private static void registerCommand() {

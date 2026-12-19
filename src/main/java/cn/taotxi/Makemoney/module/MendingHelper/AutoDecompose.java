@@ -111,8 +111,7 @@ public class AutoDecompose {
     }
 
     private static void tryToDecomposeEquipment() {
-        if (client.player == null) return;
-        if (client.player.hasContainerOpen()) return;
+        if (!MendingHelper.canUseInventory(client)) return;
         
         BlockPos supportPos = client.player.getOnPos();
         BlockState supportBlockState = client.level.getBlockState(supportPos);
@@ -121,20 +120,20 @@ public class AutoDecompose {
         InventoryMenu inventoryMenu = client.player.inventoryMenu;
         int mainHandSlot = client.player.getInventory().getSelectedSlot() + InventoryMenu.USE_ROW_SLOT_START;
         
-        if (!shouldAtMainHand(client.player.getMainHandItem())) {
+        boolean onlyUndamaged = CONFIG.onlyDecomposeNoneDamage.getValue();
+        if (!shouldAtMainHand(client.player.getMainHandItem(), onlyUndamaged)) {
             int targetSlot = -1;
-            for (int i=InventoryMenu.INV_SLOT_START; i<InventoryMenu.USE_ROW_SLOT_END; i++) {
-                ItemStack item = inventoryMenu.getSlot(i).getItem();
+            for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++) {
                 if (i == mainHandSlot) continue;
-                if (shouldAtMainHand(item)) {
+                if (shouldAtMainHand(inventoryMenu.getSlot(i).getItem(), onlyUndamaged)) {
                     targetSlot = i;
                     break;
                 }
             }
-            if (targetSlot == -1) {
-                return;
-            }
+            if (targetSlot == -1) return;
+            ItemStack target = inventoryMenu.getSlot(targetSlot).getItem();
             InventoryUtil.swapItemToHand(InteractionHand.MAIN_HAND, targetSlot);
+            if (!MendingHelper.canUseInventory(client) || !ItemStack.matches(target, client.player.getMainHandItem())) return;
         }
 
         client.gameMode.useItemOn(
@@ -149,27 +148,13 @@ public class AutoDecompose {
         );
     }
 
-    private static boolean shouldAtMainHand(ItemStack itemStack) {
+    private static boolean shouldAtMainHand(ItemStack itemStack, boolean onlyUndamaged) {
         if (itemStack.isEmpty()) return false;
-        int materialCount = getMaterialCount(itemStack);
-        if (materialCount == 0) return false;
-
-        if (!itemStack.isDamageableItem()) return false;
-        
-        if (CONFIG.onlyDecomposeNoneDamage.getValue() && itemStack.isDamaged()) {
-            return false;
-        }
-        
+        int materialCount = materialCountMap.getOrDefault(itemStack.getItem(), 0);
+        if (materialCount == 0 || itemStack.getMaxStackSize() != 1 || !itemStack.isDamageableItem()) return false;
         int damage = itemStack.getDamageValue();
-        return damage <= itemStack.getMaxDamage() * (materialCount - 1) / materialCount;
-        
-    }
-
-    private static int getMaterialCount(ItemStack itemStack) {
-        if (itemStack.isEmpty()) return 0;
-        if (itemStack.getMaxStackSize() != 1) return 0;
-        
-        return materialCountMap.getOrDefault(itemStack.getItem(), 0);
+        if (onlyUndamaged) return damage == 0;
+        return (long) damage * materialCount <= (long) itemStack.getMaxDamage() * (materialCount - 1);
     }
 
 }

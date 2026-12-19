@@ -228,7 +228,7 @@ public class AutoRepair {
             return;
         }
         if (pending != null && !pending.isCurrent()) pending = null;
-        if (pending != null || client.player.hasContainerOpen() || !client.player.inventoryMenu.getCarried().isEmpty()) return;
+        if (pending != null || !MendingHelper.canUseInventory(client)) return;
 
         int level = client.player.experienceLevel;
         if (level < 5) return;
