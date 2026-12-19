@@ -20,6 +20,7 @@ public class NineteenWorld {
     public static void initialize() {
         NineteenWorldConfig.getInstance().loadConfig();
         AutoRide.initialize();
+        TabListSort.initialize();
         IgnoreMessage.initialize();
     }
 

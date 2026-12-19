@@ -1,8 +1,11 @@
 package cn.taotxi.Makemoney.module.NineteenWorld;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -24,9 +27,12 @@ public class TabListSort {
     /** 与原版 PlayerTabOverlay#getPlayerInfos 保持一致的条目上限 */
     private static final int MAX_ENTRIES = 80;
 
-    private static final Comparator<PlayerInfo> DISPLAY_NAME_COMPARATOR =
-        Comparator.comparing(TabListSort::getSortKey, String::compareToIgnoreCase)
-                  .thenComparing(playerInfo -> playerInfo.getProfile().name(), String::compareToIgnoreCase);
+    private static final SortCache CACHE = new SortCache();
+
+    static void initialize() {
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> CACHE.clear());
+        CONFIG.tabListSortByDisplayName.onChange((oldValue, newValue) -> CACHE.clear());
+    }
 
     /**
      * @return 按显示名排序后的玩家列表，功能关闭或者拿不到连接时返回 null，此时交回原版处理
@@ -38,20 +44,52 @@ public class TabListSort {
         ClientPacketListener connection = client.player.connection;
         if (connection == null) return null;
 
-        return connection.getListedOnlinePlayers().stream()
-                .sorted(DISPLAY_NAME_COMPARATOR)
-                .limit(MAX_ENTRIES)
-                .toList();
+        return CACHE.sort(connection.getListedOnlinePlayers());
     }
 
-    /**
-     * 取排序用的键值。显示名为空时退回玩家名，
-     * 同时剥掉 § 样式代码，避免插件塞进文本里的颜色符影响排序结果。
-     */
-    private static String getSortKey(PlayerInfo playerInfo) {
-        Component displayName = playerInfo.getTabListDisplayName();
-        String text = displayName != null ? displayName.getString() : playerInfo.getProfile().name();
-        String stripped = ChatFormatting.stripFormatting(text);
-        return stripped == null ? "" : stripped;
+    static final class SortCache {
+        private record Entry(PlayerInfo player, String text, String key) {}
+
+        private static final Comparator<Entry> ORDER =
+            Comparator.comparing(Entry::key, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(entry -> entry.player().getProfile().name(), String.CASE_INSENSITIVE_ORDER);
+
+        private final List<Entry> entries = new ArrayList<>();
+        private List<PlayerInfo> sorted = List.of();
+
+        List<PlayerInfo> sort(Collection<PlayerInfo> players) {
+            // 保留原始顺序以处理排序键相同的玩家。组件可能原地修改，每帧读取一次实际文本。
+            boolean changed = players.size() != entries.size();
+            int index = 0;
+            for (PlayerInfo player : players) {
+                String text = displayText(player);
+                Entry previous = index < entries.size() ? entries.get(index) : null;
+                if (previous == null || previous.player() != player || !previous.text().equals(text)) {
+                    String key = text.indexOf('§') < 0 ? text : ChatFormatting.stripFormatting(text);
+                    Entry entry = new Entry(player, text, key);
+                    if (previous == null) entries.add(entry);
+                    else entries.set(index, entry);
+                    changed = true;
+                }
+                index++;
+            }
+            if (changed) {
+                if (index < entries.size()) entries.subList(index, entries.size()).clear();
+                sorted = entries.stream().sorted(ORDER).limit(MAX_ENTRIES).map(Entry::player).toList();
+            }
+            return sorted;
+        }
+
+        private static String displayText(PlayerInfo player) {
+            Component displayName = player.getTabListDisplayName();
+            if (displayName == null) return player.getProfile().name();
+            String plain = displayName.tryCollapseToString();
+            return plain != null ? plain : displayName.getString();
+        }
+
+        void clear() {
+            entries.clear();
+            sorted = List.of();
+        }
     }
 }
