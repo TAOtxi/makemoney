@@ -147,4 +147,6 @@ Usage:
 
 #### One click throw out all items from the shulker box in the inventory (Server needs to support player can open shulker in hand by sneak and right-click)
 Task name：`dropAllItemFromShulkerBox`<br>
-Task process：Replace the non empty shulker box in the inventory with the main hand, and send data packets of sneak and usage items to the server. After waiting for the gui of the shulker box to open, all items in the shulker box will be automatically thrown out, and the empty box will be thrown in the due south direction. Repeat the above process until there are no non empty latent image boxes in the player's inventory, and the task will automatically finish (there is a small probability that non empty latent image boxes will also be thrown out)。
+The task moves a nonempty shulker box to the main hand, opens it with a sneak-use action, and checks that the menu contents match the box. After dropping the contents, it waits for the server to sync the empty box before dropping it due south. The task ends when no nonempty boxes remain.
+
+Opening the menu and syncing the empty box each have a 100-tick timeout. Changing slots or worlds, mismatched contents, or a timeout stops the task. The server provides no unique link between a box and its menu. Avoid moving items or opening other containers while the task runs.

@@ -71,7 +71,8 @@ public abstract class ClientPacketListenerMixin extends ClientCommonPacketListen
 
     @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
     public void onTakeItemEntity(ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {
-        if (minecraft.isSameThread() && packet.getPlayerId() == minecraft.player.getId()) {
+        if (minecraft.isSameThread() && minecraft.player != null && minecraft.level != null
+                && minecraft.gameMode != null && packet.getPlayerId() == minecraft.player.getId()) {
             Entity entity = minecraft.level.getEntity(packet.getItemId());
             if (entity == null) return;
             if (entity instanceof ItemEntity itemEntity) {
@@ -98,13 +99,16 @@ public abstract class ClientPacketListenerMixin extends ClientCommonPacketListen
 
     @Inject(method = "handleContainerContent", at = @At("TAIL"))
     public void onContainerContent(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
-        if (minecraft.isSameThread() && minecraft.player.hasContainerOpen()) {
-            if (packet.containerId() == minecraft.player.containerMenu.containerId) {
-                Dropper.onOpenContainerDrop();
-                AutoRepair.onOpenContainer();
-                DropItemInShulkerBox.onOpenContainer();
-            }
-        };
+        if (!minecraft.isSameThread() || minecraft.player == null || minecraft.level == null
+                || minecraft.gameMode == null || !minecraft.player.hasContainerOpen()) return;
+        var player = minecraft.player;
+        var menu = player.containerMenu;
+        if (packet.containerId() != menu.containerId) return;
+
+        // 专用任务优先认领容器。处理过程中可能关屏或更换菜单，不能继续操作玩家背包。
+        if (DropItemInShulkerBox.onOpenContainer() || minecraft.player != player || player.containerMenu != menu) return;
+        AutoRepair.onOpenContainer();
+        if (minecraft.player == player && player.containerMenu == menu) Dropper.onOpenContainerDrop();
     }
 
     @Inject(method = "handleSetTime", at = @At("HEAD"))
