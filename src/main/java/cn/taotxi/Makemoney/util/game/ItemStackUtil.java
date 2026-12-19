@@ -1,39 +1,18 @@
 package cn.taotxi.Makemoney.util.game;
 
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-import cn.taotxi.Makemoney.Makemoney;
 import cn.taotxi.Makemoney.util.StringUtil;
-import cn.taotxi.Makemoney.util.T;
 import net.minecraft.world.item.ItemStack;
 
 public class ItemStackUtil {
-    public static final Pattern KEY_PATTERN = Pattern.compile("key='(.*?)'");
-    public static final Pattern HAS_NAMESPACE_PATTERN = Pattern.compile("^\\w+:\\w+$");
-
     public static String getId(ItemStack item) {
         return item.typeHolder().getRegisteredName();
     }
 
-    public static String tryToGetTranslateName(ItemStack item) {
-        String translationKey = item.getItemName().toString();
-        Matcher matcher = KEY_PATTERN.matcher(translationKey);
-        if (matcher.find()) {
-            return T.tt(matcher.group(1));
-        }
-        Makemoney.LOGGER.error("Error translation key: {} !!!", translationKey);
-        
-        // fallback to id
-        return getId(item);
-    }
-
     public static String getName(ItemStack item) {
-        if (item.getCustomName() != null) {
-            return item.getCustomName().getString();
-        }
-        return tryToGetTranslateName(item);
+        // 沿用原版自定义名、成书标题、翻译名的回退顺序，保留组件参数和字面文本。
+        return item.getHoverName().getString();
     }
 
     public static boolean equalName(ItemStack item, String name) {
@@ -96,7 +75,7 @@ public class ItemStackUtil {
 
     public static String tagWithDefaultNamespace(String tag) {
         String rawTag = tag.substring(1);
-        return "#" + withNamespace("minecraft", rawTag);
+        return "#" + withDefaultNamespace(rawTag);
     }
 
     public static String withoutDefaultNamespace(String id) {
