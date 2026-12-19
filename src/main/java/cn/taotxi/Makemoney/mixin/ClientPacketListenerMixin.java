@@ -48,11 +48,11 @@ public abstract class ClientPacketListenerMixin extends ClientCommonPacketListen
 
     @Inject(method = "handleSystemChat", at = @At("HEAD"), cancellable = true)
     public void onChatMessage(ClientboundSystemChatPacket packet, CallbackInfo ci) {
-        if (minecraft.isSameThread()) {
-            String message = packet.content().getString();
-            MessageCommand.onMessage(message);
-            IgnoreMessage.handleChatMessage(message, ci);
-        };
+        if (!minecraft.isSameThread()) return;
+        if (!MessageCommand.hasActiveRules() && !IgnoreMessage.hasActiveRules()) return;
+        String message = packet.content().getString();
+        MessageCommand.onMessage(message);
+        IgnoreMessage.handleChatMessage(message, ci);
     }
 
     @Inject(method = "handleSetEntityData", at = @At("HEAD"))

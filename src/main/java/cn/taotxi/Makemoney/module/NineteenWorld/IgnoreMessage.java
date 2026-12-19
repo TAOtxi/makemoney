@@ -1,8 +1,10 @@
 package cn.taotxi.Makemoney.module.NineteenWorld;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -21,11 +23,11 @@ public class IgnoreMessage {
             (oldValue, newValue) -> {
                 ignorePatterns.clear();
                 for (JsonElement pattern : newValue) {
+                    if (!pattern.isJsonPrimitive() || pattern.getAsString().isEmpty()) continue;
                     try {
                         ignorePatterns.add(Pattern.compile(pattern.getAsString()));
-                    } catch (Exception e) {
-                        logger.error(
-                            "Invalid ignore pattern: {}", pattern.getAsString(), e);
+                    } catch (PatternSyntaxException e) {
+                        logger.warn("Invalid ignore pattern: {}", pattern.getAsString(), e);
                     }
                 }
             }
@@ -33,14 +35,19 @@ public class IgnoreMessage {
         CONFIG.ignoreList.triggerConfigChange();
     }
 
+    public static boolean hasActiveRules() {
+        return !ignorePatterns.isEmpty() && CONFIG.ignoreEnabled.getValue();
+    }
+
     public static boolean isIgnored(String message) {
-        // String noColorString = StringUtil.stripColor(message);
-        return ignorePatterns.stream().anyMatch(
-            pattern -> pattern.matcher(message).find());
+        for (Pattern pattern : ignorePatterns) {
+            if (pattern.matcher(message).find()) return true;
+        }
+        return false;
     }
 
     public static void handleChatMessage(String message, CallbackInfo ci) {
-        if (CONFIG.ignoreEnabled.getValue() && isIgnored(message)) {
+        if (hasActiveRules() && isIgnored(message)) {
             ci.cancel();
         }
     }
@@ -61,9 +68,12 @@ public class IgnoreMessage {
             "^\\w{1,16}(?:(?:退出|加入)了游戏| joined \\w+| was disconnected| 离开了 \\w+)",
             "^<\\w{1,16}> (?:\\d+(?:\\.\\d+)?|all)$"
         );
+        // 一次加入全部预设，避免每追加一条就重新编译整个列表。
+        List<String> current = CONFIG.ignoreList.getValueAsList();
+        var existing = new HashSet<>(current);
         for (String pattern : list) {
-            CONFIG.ignoreList.add(pattern);
+            if (existing.add(pattern)) current.add(pattern);
         }
-        CONFIG.ignoreList.triggerConfigChange();
+        if (current.size() != CONFIG.ignoreList.size()) CONFIG.ignoreList.setValue(current);
     }
 }

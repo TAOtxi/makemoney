@@ -1,80 +1,93 @@
 package cn.taotxi.Makemoney.module.MessageCommand;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.google.gson.JsonParseException;
+
 import cn.taotxi.Makemoney.util.MLogger;
 import cn.taotxi.Makemoney.util.Message;
-import cn.taotxi.Makemoney.util.T;
-import net.minecraft.ChatFormatting;
 
 public class MessageCommand {
     public static final String MODULE_NAME = "messagecommand";
     public static final MLogger logger = new MLogger(MODULE_NAME);
     private static final MessageCommandConfig CONFIG = MessageCommandConfig.getInstance();
 
-    private static final Pattern placeholderPattern = Pattern.compile("\\$\\{(\\d+)(?::([^}]*))?\\}");
-    private static final Map<Pattern, String> rules = new HashMap<>();
-
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{(\\d+)(?::([^}]*))?\\}");
+    private static List<CompiledRule> rules = List.of();
 
     public static void initialize() {
         CONFIG.loadConfig();
+        CONFIG.messageRules.onChange((oldValue, newValue) -> reloadRules());
+        reloadRules();
+    }
 
-        CONFIG.messageRules.onChange(
-            (oldValue, newValue) -> {
-                rules.clear();
-                
-                for (MessageRule rule : CONFIG.getRules()) {
-                    if (rule.enabled) {
-                        rules.put(Pattern.compile(rule.matcher), rule.command);
-                    }
-                }
+    private static void reloadRules() {
+        List<CompiledRule> next = new ArrayList<>();
+        for (int i = 0; i < CONFIG.messageRules.size(); i++) {
+            try {
+                MessageRule rule = CONFIG.getRule(i);
+                if (rule == null || !rule.enabled || rule.matcher == null
+                        || rule.command == null || rule.command.isEmpty()) continue;
+                next.add(CompiledRule.compile(rule.matcher, rule.command));
+            } catch (JsonParseException | IllegalArgumentException e) {
+                // 单条错误不能阻止其他规则加载，也不能让客户端启动失败。
+                logger.warn("Skipping messageRules[{}]: {}", i, e.getMessage());
             }
-        );
-        CONFIG.messageRules.triggerConfigChange();
+        }
+        rules = List.copyOf(next);
+    }
+
+    public static boolean hasActiveRules() {
+        return !rules.isEmpty() && CONFIG.enabled.getValue();
     }
 
     public static void onMessage(String message) {
-        if (!CONFIG.enabled.getValue()) {
-            return;
-        }
-
-        for (Pattern pattern : rules.keySet()) {
-            String command = rules.get(pattern);
-            if (command.isEmpty()) continue;
-
-            Matcher matcher = pattern.matcher(message);
-            if (matcher.find()) {
-                try {
-                    executeCommand(matcher, command);
-                } catch (Exception e) {
-                    Message.clientSideMsg(T.l("Error in pattern \"" + pattern.pattern() + "\": " + e.getMessage())
-                            .withStyle(ChatFormatting.RED));
-                }
+        if (!hasActiveRules()) return;
+        for (CompiledRule rule : rules) {
+            Matcher match = rule.pattern.matcher(message);
+            if (!match.find()) continue;
+            try {
+                String command = rule.render(match);
+                if (!command.isEmpty()) Message.sendMessage(command);
+            } catch (RuntimeException e) {
+                logger.error("Failed to execute message rule '{}'", rule.pattern, e);
             }
         }
     }
 
-    private static void executeCommand(Matcher messageMatcher, String command) {
-        Matcher placeholderPatternMatcher = placeholderPattern.matcher(command);
-        StringBuilder result = new StringBuilder();
+    private record Placeholder(int start, int end, int group, String fallback) {}
 
-        while (placeholderPatternMatcher.find()) {
-            int index = Integer.parseInt(placeholderPatternMatcher.group(1));
-            String defaultValue = 
-                placeholderPatternMatcher.group(2) == null ? "" : placeholderPatternMatcher.group(2);
-            String replacement = 
-                messageMatcher.group(index) == null ? defaultValue : messageMatcher.group(index);
-            placeholderPatternMatcher.appendReplacement(
-                result, 
-                Matcher.quoteReplacement(replacement)
-            );
+    record CompiledRule(Pattern pattern, String template, List<Placeholder> placeholders) {
+        static CompiledRule compile(String regex, String template) {
+            Pattern pattern = Pattern.compile(regex);
+            int groups = pattern.matcher("").groupCount();
+            List<Placeholder> placeholders = new ArrayList<>();
+            Matcher matcher = PLACEHOLDER.matcher(template);
+            while (matcher.find()) {
+                int group = Integer.parseInt(matcher.group(1));
+                if (group > groups) {
+                    throw new IllegalArgumentException("No group " + group + " in pattern " + regex);
+                }
+                String fallback = matcher.group(2);
+                placeholders.add(new Placeholder(matcher.start(), matcher.end(), group, fallback == null ? "" : fallback));
+            }
+            return new CompiledRule(pattern, template, List.copyOf(placeholders));
         }
-        placeholderPatternMatcher.appendTail(result);
-        // System.out.println("result: " + result.toString());
 
-        Message.sendMessage(result.toString());
+        String render(Matcher match) {
+            if (placeholders.isEmpty()) return template;
+            StringBuilder result = new StringBuilder(template.length());
+            int start = 0;
+            for (Placeholder slot : placeholders) {
+                String value = match.group(slot.group);
+                // 捕获内容按原文插入，美元符号和反斜线不再参与替换语法。
+                result.append(template, start, slot.start).append(value == null ? slot.fallback : value);
+                start = slot.end;
+            }
+            return result.append(template, start, template.length()).toString();
+        }
     }
 }
