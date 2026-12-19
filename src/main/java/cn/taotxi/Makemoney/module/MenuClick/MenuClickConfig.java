@@ -2,6 +2,7 @@ package cn.taotxi.Makemoney.module.MenuClick;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -146,7 +147,7 @@ public class MenuClickConfig extends ConfigManager {
 }
 
 class MenuClickTask {
-    private static final Pattern PATTERN = Pattern.compile("(\\w+) (\\d+) (\\d+)( \\d+)?");
+    private static final Pattern PATTERN = Pattern.compile("(\\w+)\\s+(\\d+)\\s+(\\d+)(?:\\s+(\\d+))?");
     public String description = "";
     public String name = "1";
     public boolean isLoop = false;
@@ -161,18 +162,25 @@ class MenuClickTask {
 
     TaskAction getAction(int index) {
         String action = actions.get(index);
+        if (action == null) {
+            throw new IllegalArgumentException("Missing action");
+        }
+        action = action.strip();
         if (action.startsWith("/")) {
+            if (action.length() == 1) {
+                throw new IllegalArgumentException("Missing command");
+            }
             return new TaskAction(action);
         }
         Matcher matcher = PATTERN.matcher(action);
-        if (!matcher.find()) {
+        if (!matcher.matches()) {
             throw new IllegalArgumentException("Invalid action format: " + action);
         }
 
-        String clickType = matcher.group(1).toLowerCase().replaceAll("_", "");
+        String clickType = matcher.group(1).toLowerCase(Locale.ROOT).replace("_", "");
         int button = Integer.parseInt(matcher.group(2));
         int slot = Integer.parseInt(matcher.group(3));
-        int delay = matcher.group(4) != null ? Integer.parseInt(matcher.group(4).trim()) : -1;
+        int delay = matcher.group(4) != null ? Integer.parseInt(matcher.group(4)) : -1;
 
         if (slot < 0 || slot >= 54) {
             throw new IllegalArgumentException("Invalid action format: " + action);
