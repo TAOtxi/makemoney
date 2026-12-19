@@ -56,11 +56,9 @@ public class AutoRepair {
         });
         CONFIG.mendingBookPositions.onChange((oldValue, newValue) -> {
             pending = null;
-            mendingBookPos = newValue.size() == 3 ? new BlockPos(
-                newValue.get(0).getAsInt(),
-                newValue.get(1).getAsInt(),
-                newValue.get(2).getAsInt()
-            ) : null;
+            var positions = CONFIG.getMendingBookPositions();
+            mendingBookPos = positions.isEmpty() ? null
+                : new BlockPos(positions.get(0), positions.get(1), positions.get(2));
         });
         CONFIG.mendingBookPositions.triggerConfigChange();
 

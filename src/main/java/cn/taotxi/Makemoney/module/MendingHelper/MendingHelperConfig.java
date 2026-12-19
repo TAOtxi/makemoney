@@ -33,7 +33,19 @@ public class MendingHelperConfig extends ConfigManager {
     public final ConfigArray<Integer> mendingBookPositions      = new ConfigArray<>("mendingBookPositions", List.of(0, 0, 0), "经验修补附魔书容器位置", this, Integer.class);
 
     public List<Integer> getMendingBookPositions() {
-        return mendingBookPositions.getValueAsList();
+        JsonArray values = mendingBookPositions.getValue();
+        if (values.size() != 3) return List.of();
+        // 无效坐标视为未设置，避免截断成另一个有效的容器坐标。
+        try {
+            for (var value : values) {
+                if (!value.isJsonPrimitive()) return List.of();
+            }
+            return List.of(values.get(0).getAsBigDecimal().intValueExact(),
+                values.get(1).getAsBigDecimal().intValueExact(),
+                values.get(2).getAsBigDecimal().intValueExact());
+        } catch (NumberFormatException | ArithmeticException e) {
+            return List.of();
+        }
     }
 
     public String getMendingBookPositionsString() {
@@ -42,15 +54,16 @@ public class MendingHelperConfig extends ConfigManager {
     }
 
     public boolean setMendingBookPosition(String positions) {
-        List<Integer> positionsList = StringUtil.parseIntPos(positions);
+        List<Integer> positionsList;
+        try {
+            positionsList = StringUtil.parseIntPos(positions);
+        } catch (NumberFormatException e) {
+            return false;
+        }
         if (positionsList.size() != 3) {
             return false;
         }
-        JsonArray newPos = new JsonArray();
-        for (int position : positionsList) {
-            newPos.add(position);
-        }
-        mendingBookPositions.setValue(newPos);
+        mendingBookPositions.setValue(positionsList);
         return true;
     }
 
