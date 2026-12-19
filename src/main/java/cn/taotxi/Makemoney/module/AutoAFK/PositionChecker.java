@@ -1,6 +1,5 @@
 package cn.taotxi.Makemoney.module.AutoAFK;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import cn.taotxi.Makemoney.gui.ConfigScreen;
@@ -13,37 +12,36 @@ import net.minecraft.client.Minecraft;
 public class PositionChecker {
     private static final AutoAFKConfig CONFIG = AutoAFKConfig.getInstance();
     private static final Minecraft client = Minecraft.getInstance();
-    private static List<PositionCheckItem> positionCheckItems = new ArrayList<>();
+    private static List<PositionCheckItem> positionCheckItems = List.of();
     private static final String CHECK_TASK_NAME = "position_check";
 
 
     public static void initialize() {
-        CONFIG.positionCheckItems.onChange(
-            (oldValue, newValue) -> {
-                positionCheckItems = CONFIG.positionCheckItems.getValueAsList();
-                positionCheckItems.removeIf(
-                    item -> !item.isEnabled() || item.getCommand().isEmpty()
-                );
-            }
-        );
+        CONFIG.positionCheckItems.onChange((oldValue, newValue) -> {
+            positionCheckItems = CONFIG.positionCheckItems.getValueAsList();
+            positionCheckItems.removeIf(item -> item == null || !item.isEnabled()
+                || item.getCommand() == null || item.getCommand().isBlank() || item.getWorld() == null
+                || !("ball".equals(item.getType()) || "cuboid".equals(item.getType())));
+            updateTask();
+        });
+        CONFIG.positionCheckEnabled.onChange((oldValue, newValue) -> updateTask());
+        CONFIG.positionCheckInterval.onChange((oldValue, newValue) -> {
+            if (TaskUtil.hasTimeTask(CHECK_TASK_NAME)) TaskUtil.resetNextRunTick(CHECK_TASK_NAME);
+        });
         CONFIG.positionCheckItems.triggerConfigChange();
+    }
 
-        CONFIG.positionCheckEnabled.onChange(
-            (oldValue, newValue) -> {
-                if (newValue && !TaskUtil.hasTimeTask(CHECK_TASK_NAME)) {
-                    TaskUtil.createTimeTask(
-                        CHECK_TASK_NAME, PositionChecker::tick, () -> CONFIG.positionCheckInterval.getValue()
-                    );
-                } else if (!newValue) {
-                    TaskUtil.removeTimeTask(CHECK_TASK_NAME);
-                }
-            }
-        );
-        CONFIG.positionCheckEnabled.triggerConfigChange();
+    private static void updateTask() {
+        if (!CONFIG.positionCheckEnabled.getValue() || positionCheckItems.isEmpty()) {
+            TaskUtil.removeTimeTask(CHECK_TASK_NAME);
+        } else if (!TaskUtil.hasTimeTask(CHECK_TASK_NAME)) {
+            TaskUtil.createTimeTask(CHECK_TASK_NAME, PositionChecker::tick,
+                () -> Math.max(1, CONFIG.positionCheckInterval.getValue()));
+        }
     }
 
     private static void tick() {
-        if (client.player == null) {
+        if (client.player == null || !client.player.isAlive() || client.level == null) {
             return;
         }
 

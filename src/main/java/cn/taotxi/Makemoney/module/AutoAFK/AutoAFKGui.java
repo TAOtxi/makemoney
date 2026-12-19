@@ -213,6 +213,7 @@ public class AutoAFKGui {
                 .name(T.tl("autoAFK.positionCheck.addItem"))
                 .description(OptionDescription.of(T.tl("autoAFK.positionCheck.addItem.desc")))
                 .action((yaclScreen, button) -> {
+                    ConfigScreen.savePending(yaclScreen);
                     CONFIG.addPositionCheckItem(defaultItem);
                     CONFIG.saveConfig();
                     ConfigScreen.reload(yaclScreen, parent, false, ConfigScreen::getConfigScreen);
@@ -266,7 +267,9 @@ public class AutoAFKGui {
                 .text(text)
                 .description(OptionDescription.of(T.tl("autoAFK.positionCheck.item.type.desc")))
                 .action((yaclScreen, button) -> {
+                    ConfigScreen.savePending(yaclScreen);
                     CONFIG.setPositionCheckItemType(i, isBallType ? "cuboid" : "ball");
+                    CONFIG.positionCheckItems.triggerConfigChange();
                     CONFIG.saveConfig();
                     ConfigScreen.reload(yaclScreen, parent, false, ConfigScreen::getConfigScreen);
                 })
@@ -340,6 +343,7 @@ public class AutoAFKGui {
                 .name(T.tl("autoAFK.positionCheck.item.delete"))
                 .description(OptionDescription.of(T.tl("autoAFK.positionCheck.item.delete.desc")))
                 .action((yaclScreen, button) -> {
+                    ConfigScreen.savePending(yaclScreen);
                     CONFIG.removePositionCheckItem(i);
                     CONFIG.saveConfig();
                     ConfigScreen.reload(yaclScreen, parent, false, ConfigScreen::getConfigScreen);

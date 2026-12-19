@@ -75,6 +75,7 @@ public class AutoAFKConfig extends ConfigManager {
 
         public PositionCheckItem(boolean enabled, String world, float x1, float y1, float z1, float x2, float y2, float z2, boolean isInner, String triggerCmd) {
             this.enabled = enabled;
+            this.type = "cuboid";
             this.world = world;
             this.x1 = x1;
             this.y1 = y1;
@@ -220,7 +221,7 @@ public class AutoAFKConfig extends ConfigManager {
 
     public void setPositionCheckItemPosition(int index, int p, String position) {
         List<Float> coords = StringUtil.parseFloatPos(position);
-        if (coords.size() < 3) return;
+        if (coords.size() != 3 || coords.stream().anyMatch(value -> !Float.isFinite(value))) return;
 
         setPositionCheckItemPosition(index, p, coords.get(0), coords.get(1), coords.get(2));
     }
