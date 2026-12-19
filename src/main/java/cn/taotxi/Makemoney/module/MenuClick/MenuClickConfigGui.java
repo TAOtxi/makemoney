@@ -34,9 +34,10 @@ public class MenuClickConfigGui {
                 .name(T.tl("menuClick.removeAll"))
                 .description(OptionDescription.of(T.tl("menuClick.removeAll.desc")))
                 .action((screen, option) -> {
+                    ConfigScreen.savePending(screen);
                     CONFIG.removeAllTasks();
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, true, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -44,9 +45,10 @@ public class MenuClickConfigGui {
         moduleCategory.option(ButtonOption.createBuilder()
                 .name(T.tl("menuClick.add"))
                 .action((screen, option) -> {
+                    ConfigScreen.savePending(screen);
                     CONFIG.addClickTask();
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, true, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -54,6 +56,10 @@ public class MenuClickConfigGui {
         MenuClickTask defaultTask = CONFIG.getDefaultTask();
         for (int i = 0; i < CONFIG.tasks.size(); i++) {
             final int index = i;
+            if (!CONFIG.tasks.getRaw(index).isJsonObject()) {
+                MenuClick.logger.warn("Skipping non-object menu task at index {}", index);
+                continue;
+            }
 
             String description = CONFIG.getTaskDescription(index);
             OptionGroup.Builder group = OptionGroup.createBuilder()
@@ -114,9 +120,10 @@ public class MenuClickConfigGui {
                 .description(
                     OptionDescription.of(T.tl("menuClick.task.remove.desc")))
                 .action((screen, option) -> {
+                    ConfigScreen.savePending(screen);
                     CONFIG.removeTask(index);
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, true, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
                 })
                 .build()
             );

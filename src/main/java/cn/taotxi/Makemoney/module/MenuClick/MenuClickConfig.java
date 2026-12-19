@@ -38,24 +38,38 @@ public class MenuClickConfig extends ConfigManager {
     public List<String> getTaskNameList() {
         List<String> nameList = new ArrayList<>();
         for (JsonElement element : tasks.getValue()) {
-            JsonObject task = element.getAsJsonObject();
-            nameList.add(task.get("name").getAsString());
+            String name = readField(element, "name", "");
+            if (!name.isBlank()) nameList.add(name);
         }
         return nameList;
-       }
+    }
+
+    // 嵌套项可能被手工编辑过。只在读取时回退，保留原始 JSON 和任务下标。
+    private static String readField(JsonElement element, String key, String fallback) {
+        if (!element.isJsonObject()) return fallback;
+        JsonElement field = element.getAsJsonObject().get(key);
+        return field != null && field.isJsonPrimitive() ? field.getAsString() : fallback;
+    }
+
+    private int getDelay(int index, String key, int fallback) {
+        try {
+            return Math.max(1, Integer.parseInt(readField(tasks.getRaw(index), key, null)));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
 
     public MenuClickTask getTask(String name) {
         for (JsonElement element : tasks.getValue()) {
-            JsonObject task = element.getAsJsonObject();
-            if (task.get("name").getAsString().equals(name)) {
-                return MenuClickConfig.getGson().fromJson(task, MenuClickTask.class);
+            if (name.equals(readField(element, "name", null))) {
+                return MenuClickConfig.getGson().fromJson(element, MenuClickTask.class);
             }
         }
         return null;
     }
 
     public String getTaskName(int index) {
-        return tasks.getRaw(index).getAsJsonObject().get("name").getAsString();
+        return readField(tasks.getRaw(index), "name", "");
     }
 
     public void setTaskName(int index, String name) {
@@ -65,7 +79,7 @@ public class MenuClickConfig extends ConfigManager {
     }
 
     public int getTaskStartDelay(int index) {
-        return tasks.getRaw(index).getAsJsonObject().get("startDelay").getAsInt();
+        return getDelay(index, "startDelay", MenuClickTask.DEFAULT_START_DELAY);
     }
 
 
@@ -77,7 +91,7 @@ public class MenuClickConfig extends ConfigManager {
     }
 
     public int getTaskDelay(int index) {
-        return tasks.getRaw(index).getAsJsonObject().get("delay").getAsInt();
+        return getDelay(index, "delay", MenuClickTask.DEFAULT_DELAY);
     }
 
     public void setTaskDelay(int index, int delay) {
@@ -87,7 +101,7 @@ public class MenuClickConfig extends ConfigManager {
     }
 
     public String getTaskDescription(int index) {
-        return tasks.getRaw(index).getAsJsonObject().get("description").getAsString();
+        return readField(tasks.getRaw(index), "description", "");
     }
 
     public void setTaskDescription(int index, String description) {
@@ -97,7 +111,7 @@ public class MenuClickConfig extends ConfigManager {
     }
 
     public boolean getTaskIsLoop(int index) {
-        return tasks.getRaw(index).getAsJsonObject().get("isLoop").getAsBoolean();
+        return Boolean.parseBoolean(readField(tasks.getRaw(index), "isLoop", "false"));
     }
 
     public void setTaskIsLoop(int index, boolean isLoop) {
@@ -107,9 +121,13 @@ public class MenuClickConfig extends ConfigManager {
     }
 
     public List<String> getTaskActions(int index) {
-        JsonArray actions = tasks.getRaw(index).getAsJsonObject().get("actions").getAsJsonArray();
-        List<String> actionList = MenuClickConfig.jsonArrayToListStr(actions);
-        return actionList;
+        JsonElement actions = tasks.getRaw(index).getAsJsonObject().get("actions");
+        if (actions == null || !actions.isJsonArray()) return List.of();
+        List<String> result = new ArrayList<>();
+        for (JsonElement action : actions.getAsJsonArray()) {
+            result.add(action.isJsonPrimitive() ? action.getAsString() : action.toString());
+        }
+        return result;
     }
 
     public void setTaskActions(int index, List<String> actions) {
@@ -125,8 +143,7 @@ public class MenuClickConfig extends ConfigManager {
 
     public void removeTask(String name) {
         for (int i = tasks.size() - 1; i >= 0; i--) {
-            JsonObject task = tasks.getRaw(i).getAsJsonObject();
-            if (task.get("name").getAsString().equals(name)) {
+            if (name.equals(readField(tasks.getRaw(i), "name", null))) {
                 tasks.remove(i);
                 break;
             }
@@ -151,10 +168,15 @@ class MenuClickTask {
     public String description = "";
     public String name = "1";
     public boolean isLoop = false;
-    public int startDelay = 40;
-    public int delay = 10;
+    static final int DEFAULT_START_DELAY = 40;
+    static final int DEFAULT_DELAY = 10;
+    public int startDelay = DEFAULT_START_DELAY;
+    public int delay = DEFAULT_DELAY;
 
     List<String> actions = new ArrayList<>();
+
+    // Gson 反序列化旧任务时也应使用字段默认值。
+    private MenuClickTask() {}
 
     MenuClickTask(String name) {
         this.name = name;
