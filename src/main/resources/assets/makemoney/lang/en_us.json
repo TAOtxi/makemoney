@@ -244,7 +244,7 @@
     "makemoney.autofish.help.config": "Open the config screen",
     "makemoney.autofish.help.throwDelay": "Set the delay before recasting, in ticks",
     "makemoney.autofish.help.randomDelay": "Toggle random delay to look less mechanical",
-    "makemoney.autofish.help.rotation": "Toggle random view rotation when casting",
+    "makemoney.autofish.help.rotation": "Toggle restoring the previous view direction after casting",
     "makemoney.autofish.help.debug": "Toggle debug logging",
     "makemoney.autofish.name": "AutoFish",
     "makemoney.autofish.desc": "Determine whether a fish has been hooked by monitoring network packets. \n\nAt the same time, if the fishing hook is not in the water for a long time or has hooked onto other entities, the rod will be thrown again.",

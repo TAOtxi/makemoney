@@ -244,7 +244,7 @@
     "makemoney.autofish.help.config": "打开配置界面",
     "makemoney.autofish.help.throwDelay": "设置收竿后再次抛竿的延迟，单位 tick",
     "makemoney.autofish.help.randomDelay": "随机延迟开关，降低操作规律性",
-    "makemoney.autofish.help.rotation": "抛竿时随机转动视角开关",
+    "makemoney.autofish.help.rotation": "切换抛竿后是否恢复上一次抛竿的视角",
     "makemoney.autofish.help.debug": "调试输出开关",
     "makemoney.autofish.name": "自动钓鱼",
     "makemoney.autofish.desc": "xplus的autofish不太好用，我写了个新的。\n\n原理为通过监听网络数据包的方式，判断鱼是否上钩。\n\n同时，鱼钩长时间不在水中或勾到了其它实体，将会重新抛竿。",

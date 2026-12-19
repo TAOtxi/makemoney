@@ -12,6 +12,7 @@ import cn.taotxi.Makemoney.util.help.HelpMenu;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -46,46 +47,38 @@ public class AutoFish {
     public static final String FISHING_STATUS_CHECK_TASK_ID = "fishingStatusCheck";
     public static final String THROW_FISHING_ROD_TASK_ID = "throwFishingRod";
     private static int outOfWaterTime = 0;
-    private static float lastYaw = -1.0F;
-    private static float lastPitch = -1.0F;
+    private static boolean hasRotation;
+    private static float lastYaw;
+    private static float lastPitch;
     private static final int checkInterval = 40;
     private static int bobberId = -1;
+    private static int reeledBobberId = -1;
+
+    private static void resetFishing() {
+        TaskUtil.removeTimeTask(THROW_FISHING_ROD_TASK_ID);
+        hasRotation = false;
+        bobberId = -1;
+        reeledBobberId = -1;
+        outOfWaterTime = 0;
+    }
 
     public static void initialize() {
-        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) -> {
-            lastYaw = -1.0F;
-            lastPitch = -1.0F;
-            bobberId = -1;
-            outOfWaterTime = 0;
-        });
-    
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) -> resetFishing());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> resetFishing());
         CONFIG.loadConfig();
         registerCommand();
 
-        CONFIG.enabled.onChange(
-            (oldValue, newValue) -> {
-                if (oldValue != newValue) {
-                    outOfWaterTime = 0;
-                    bobberId = -1;
-                    lastYaw = -1.0F;
-                    lastPitch = -1.0F;
-                }
-                
-                if (!newValue) {
-                    TaskUtil.removeTimeTask(FISHING_STATUS_CHECK_TASK_ID);
-                    TaskUtil.removeTimeTask(THROW_FISHING_ROD_TASK_ID);
-                    return;
-                }
-                
-                if (!TaskUtil.hasTimeTask(FISHING_STATUS_CHECK_TASK_ID)) {
-                    TaskUtil.createTimeTask(
-                        FISHING_STATUS_CHECK_TASK_ID, 
-                        AutoFish::fishingStatusCheck, 
-                        checkInterval
-                    );
-                }
+        CONFIG.rotation.onChange((oldValue, newValue) -> {
+            if (!newValue) hasRotation = false;
+        });
+        CONFIG.enabled.onChange((oldValue, newValue) -> {
+            if (!newValue) {
+                resetFishing();
+                TaskUtil.removeTimeTask(FISHING_STATUS_CHECK_TASK_ID);
+            } else if (!TaskUtil.hasTimeTask(FISHING_STATUS_CHECK_TASK_ID)) {
+                TaskUtil.createTimeTask(FISHING_STATUS_CHECK_TASK_ID, AutoFish::fishingStatusCheck, checkInterval);
             }
-        );
+        });
         CONFIG.enabled.triggerConfigChange();
     }
 
@@ -177,21 +170,26 @@ public class AutoFish {
     }
 
     private static void fishingStatusCheck() {
-        if (client.player == null) return;
+        if (client.player == null || !client.player.isAlive() || client.level == null || client.gameMode == null) {
+            resetFishing();
+            return;
+        }
         InteractionHand hand = getFishingHand();
         if (hand == null) {
-            lastYaw = -1.0F;
-            lastPitch = -1.0F;
+            resetFishing();
             return;
         }
 
         if (TaskUtil.hasTimeTask(THROW_FISHING_ROD_TASK_ID)) return;
+        // 如服务器未接受收竿，允许同一鱼钩在下次咬钩时重试。
+        reeledBobberId = -1;
         FishingHook bobber = client.player.fishing;
 
-        if (bobber == null) {
-            Entity entity = client.level.getEntity(bobberId);
-            if (entity != null && !entity.isRemoved()) {
-                bobber = (FishingHook) entity;
+        if (bobber == null || bobber.isRemoved()) {
+            // 旧鱼钩移除时可能清掉新钩的引用，缓存的实体 ID 也可能已被复用。
+            Entity entity = bobberId == -1 ? null : client.level.getEntity(bobberId);
+            if (entity instanceof FishingHook hook && !hook.isRemoved() && hook.getPlayerOwner() == client.player) {
+                bobber = hook;
                 client.player.fishing = bobber;
             } else {
                 bobberId = -1;
@@ -235,39 +233,45 @@ public class AutoFish {
     }
 
     public static void initRotaion(Player player, InteractionHand interactionHand) {
-        if (lastYaw == -1.0F && CONFIG.rotation.getValue() && getFishingHand() == interactionHand) {
+        if (!hasRotation && player == client.player && CONFIG.enabled.getValue()
+                && CONFIG.rotation.getValue() && getFishingHand() == interactionHand) {
+            hasRotation = true;
             lastYaw = player.getYRot();
             lastPitch = player.getXRot();
         }
     }
 
-    public static void onEntityAdd(ClientboundAddEntityPacket clientboundAddEntityPacket) {
-        if (clientboundAddEntityPacket.getType() != EntityTypes.FISHING_BOBBER) return;
-        FishingHook bobber = (FishingHook) client.level.getEntity(clientboundAddEntityPacket.getId());
-        if (bobber != null && bobber.getPlayerOwner() == client.player) {
+    public static void onEntityAdd(ClientboundAddEntityPacket packet) {
+        if (packet.getType() != EntityTypes.FISHING_BOBBER || client.level == null
+                || client.player == null || !CONFIG.enabled.getValue()) return;
+        if (client.level.getEntity(packet.getId()) instanceof FishingHook bobber && bobber.getPlayerOwner() == client.player) {
+            // 延迟期间玩家已自行抛竿，不能再收走新钩。
+            TaskUtil.removeTimeTask(THROW_FISHING_ROD_TASK_ID);
             bobberId = bobber.getId();
+            reeledBobberId = -1;
+            outOfWaterTime = 0;
         }
     }
 
-    public static void onEntitySetData(ClientboundSetEntityDataPacket clientboundSetEntityDataPacket) {
-        if (client.player != null &&
-            client.player.fishing != null &&
-            clientboundSetEntityDataPacket.id() == client.player.fishing.getId() &&
-            CONFIG.enabled.getValue()
-        ) {
-            for (DataValue<?> dataValue : clientboundSetEntityDataPacket.packedItems()) {
-                // See https://minecraft.wiki/w/Java_Edition_protocol/Entity_metadata#Fishing_Bobber
-                if ((dataValue.id() == 9 && (Boolean) dataValue.value()) ||
-                    (dataValue.id() == 8 && (Integer) dataValue.value() != 0)
-                ) {
-                    InteractionHand hand = getFishingHand();
-                    if (hand != null) {
-                        logger.info("Catch a fish or hook in entity");
-                        client.gameMode.useItem(client.player, hand);
-                        throwRodAfterDelay(dataValue.id() == 9);
-                    }
-                }
-            }
+    public static void onEntitySetData(ClientboundSetEntityDataPacket packet) {
+        if (client.player == null || client.player.fishing == null
+                || packet.id() != client.player.fishing.getId() || packet.id() == reeledBobberId
+                || !CONFIG.enabled.getValue() || client.level == null || client.gameMode == null
+                || !client.player.isAlive() || client.player.fishing.isRemoved()) return;
+
+        for (DataValue<?> dataValue : packet.packedItems()) {
+            // 26.2 鱼钩的 metadata 8 为挂住的实体，9 为咬钩状态。一次上钩可能收到多个更新。
+            boolean biting = dataValue.id() == 9 && Boolean.TRUE.equals(dataValue.value());
+            boolean hooked = dataValue.id() == 8 && dataValue.value() instanceof Integer id && id != 0;
+            if (!biting && !hooked) continue;
+
+            InteractionHand hand = getFishingHand();
+            if (hand == null) return;
+            logger.info("Catch a fish or hook in entity");
+            reeledBobberId = packet.id();
+            client.gameMode.useItem(client.player, hand);
+            throwRodAfterDelay(biting);
+            return;
         }
     }
 
@@ -288,11 +292,14 @@ public class AutoFish {
 
         int throwDelay = CONFIG.throwDelay.getValue();
         if (CONFIG.randomDelay.getValue()) {
-            throwDelay += (int) (Math.random() * 20) + 1;
+            int extraDelay = (int) (Math.random() * 20) + 1;
+            throwDelay = (int) Math.min(Integer.MAX_VALUE, (long) throwDelay + extraDelay);
         }
 
+        var player = client.player;
         TaskUtil.createOnceTimeTask(THROW_FISHING_ROD_TASK_ID, () -> {
-            if (client.player == null) return;
+            if (client.player != player || !player.isAlive() || client.level == null
+                    || client.gameMode == null || !CONFIG.enabled.getValue()) return;
             InteractionHand hand = getFishingHand();
             if (hand == null) return;
 
@@ -307,17 +314,11 @@ public class AutoFish {
                 return;
             }
 
-            if (lastYaw == -1.0F) {
-                logger.info("Last yaw is -1.0F, use current yaw");
-                lastYaw = client.player.getYRot();
-                lastPitch = client.player.getXRot();
-                return;
-            }
-            
-            float yaw = client.player.getYRot();
-            float pitch = client.player.getXRot();
-            client.player.setYRot(lastYaw);
-            client.player.setXRot(lastPitch);
+            if (!hasRotation) return;
+            float yaw = player.getYRot();
+            float pitch = player.getXRot();
+            player.setYRot(lastYaw);
+            player.setXRot(lastPitch);
             lastYaw = yaw;
             lastPitch = pitch;
         }, throwDelay);
