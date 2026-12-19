@@ -26,6 +26,7 @@ public class AutoAFK {
 
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) -> {
             calcServerTps.reset();
+            AutoAttack.resetInterval();
         });
     }
 

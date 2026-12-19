@@ -1,7 +1,7 @@
 package cn.taotxi.Makemoney.module.AutoAFK;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 import com.google.gson.JsonElement;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -15,7 +15,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
@@ -31,37 +30,43 @@ public class AutoAttack {
     private static final String AUTO_ATTACK_TASK = "autoAttack";
     private static final String AUTO_ATTACK_SHOW_INFO = "autoAttackShowInfo";
     private static final Minecraft client = Minecraft.getInstance();
-    private static final List<String> attackList = new ArrayList<>();
+    private static final Set<String> attackList = new HashSet<>();
 
     public static void initialize() {
-        CONFIG.autoAttackEnabled.onChange((oldValue, newValue) -> onConfigChange());
-        CONFIG.autoAttackEnabled.triggerConfigChange();
-
         CONFIG.attackList.onChange(
             (oldValue, newValue) -> {
                 attackList.clear();
                 for (JsonElement el : newValue) {
-                    attackList.add(el.getAsString());
+                    if (el.isJsonPrimitive()) attackList.add(el.getAsString());
                 }
             }
         );
         CONFIG.attackList.triggerConfigChange();
 
+        CONFIG.autoAttackEnabled.onChange((oldValue, newValue) -> onConfigChange());
         CONFIG.showInfo.onChange((oldValue, newValue) -> onConfigChange());
-        CONFIG.showInfo.triggerConfigChange();
+        CONFIG.attackInterval.onChange((oldValue, newValue) -> resetInterval());
+        onConfigChange();
+    }
+
+    static void resetInterval() {
+        if (TaskUtil.hasTimeTask(AUTO_ATTACK_TASK)) {
+            TaskUtil.resetNextRunTick(AUTO_ATTACK_TASK);
+        }
     }
 
     private static void onConfigChange() {
-        if (CONFIG.autoAttackEnabled.getValue()) {
-            if (!TaskUtil.hasTimeTask(AUTO_ATTACK_TASK)) {
-                TaskUtil.createTimeTask(AUTO_ATTACK_TASK, AutoAttack::attack, AutoAttack::getAttackInterval, true);
-            }
-            if (CONFIG.showInfo.getValue() && !TaskUtil.hasTimeTask(AUTO_ATTACK_SHOW_INFO)) {
-                TaskUtil.createTimeTask(AUTO_ATTACK_SHOW_INFO, AutoAttack::showInfo, 20, true);
-            }
-        } else {
+        boolean enabled = CONFIG.autoAttackEnabled.getValue();
+        if (!enabled) {
             TaskUtil.removeTimeTask(AUTO_ATTACK_TASK);
+        } else if (!TaskUtil.hasTimeTask(AUTO_ATTACK_TASK)) {
+            TaskUtil.createTimeTask(AUTO_ATTACK_TASK, AutoAttack::attack, AutoAttack::getAttackInterval, true);
+        }
+
+        if (!enabled || !CONFIG.showInfo.getValue()) {
             TaskUtil.removeTimeTask(AUTO_ATTACK_SHOW_INFO);
+        } else if (!TaskUtil.hasTimeTask(AUTO_ATTACK_SHOW_INFO)) {
+            TaskUtil.createTimeTask(AUTO_ATTACK_SHOW_INFO, AutoAttack::showInfo, 20, true);
         }
     }
 
@@ -73,7 +78,11 @@ public class AutoAttack {
     }
 
     private static void attack() {
-        if (client.player == null) return;
+        if (client.player == null || client.level == null || client.gameMode == null
+                || !client.player.isAlive() || client.player.isSpectator()) return;
+        if (!(client.crosshairPickEntity instanceof LivingEntity target)
+                || !target.isAlive() || target == client.player || target.level() != client.level) return;
+        if (CONFIG.attackMode.getValue() != attackList.contains(target.getType().toShortString())) return;
 
         ItemStack item = client.player.getItemInHand(InteractionHand.MAIN_HAND);
         if (
@@ -85,31 +94,14 @@ public class AutoAttack {
             return;
         }
 
-        Entity targer = client.crosshairPickEntity;
-        if (!isAttackAbled(targer)) return;
-        
-        client.gameMode.attack(client.player, targer);
+        client.gameMode.attack(client.player, target);
         client.player.swing(InteractionHand.MAIN_HAND);
-    }
-
-    private static boolean isAttackAbled(Entity entity) {
-        if (entity == null || entity.isRemoved()) return false;
-        if (!(entity instanceof LivingEntity)) return false;
-
-        boolean isWhiteListMode = CONFIG.attackMode.getValue();
-
-        return (isWhiteListMode && isEntityInAttackList(entity)) || 
-               (!isWhiteListMode && !isEntityInAttackList(entity));
-    }
-
-    private static boolean isEntityInAttackList(Entity entity) {
-        String entityName = entity.getType().toShortString();
-        return attackList.contains(entityName);
     }
 
     private static int getAttackInterval() {
         int rawInterval = CONFIG.attackInterval.getValue();
-        float currentTps = calcServerTps.getTps();
+        // 显示精度为 0.1，极低 TPS 舍入到 0 会使下次攻击推迟到 Integer.MAX_VALUE tick。
+        float currentTps = Math.max(0.1f, calcServerTps.getTps());
 
         return Math.max(1, (int) (rawInterval / (currentTps / 20)));
     }

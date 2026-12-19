@@ -7,6 +7,7 @@ import cn.taotxi.Makemoney.util.T;
 import cn.taotxi.Makemoney.util.TaskUtil;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 
 public class TpsChecker {
@@ -15,10 +16,16 @@ public class TpsChecker {
     private static final String GREEN_CHECK_TASK_NAME = "greenTpsCheck";
     private static final String OPEN_CHECK_DELAY = "openCheckDelay";
 
+    private static void cancelRecovery() {
+        TaskUtil.removeTimeTask(GREEN_CHECK_TASK_NAME);
+        TaskUtil.removeTimeTask(OPEN_CHECK_DELAY);
+    }
+
     public static void initialize() {
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> cancelRecovery());
         CONFIG.tpsCheckEnabled.onChange(
             (oldValue, newValue) -> {
-                TaskUtil.removeTimeTask(GREEN_CHECK_TASK_NAME);
+                cancelRecovery();
                 if (newValue && !TaskUtil.hasTimeTask(CHECK_TASK_NAME)) {
                     TaskUtil.createTimeTask(CHECK_TASK_NAME, TpsChecker::checker, 20);
                 } else if (!newValue) {
@@ -30,7 +37,8 @@ public class TpsChecker {
     }
 
     private static void checker() {
-        if (Minecraft.getInstance().player == null) {
+        if (Minecraft.getInstance().player == null || Minecraft.getInstance().level == null
+                || !calcServerTps.hasSample()) {
             return;
         }
 
@@ -55,7 +63,8 @@ public class TpsChecker {
     }
 
     private static void greenChecker() {
-        if (Minecraft.getInstance().player == null) {
+        if (Minecraft.getInstance().player == null || Minecraft.getInstance().level == null
+                || !calcServerTps.hasSample()) {
             return;
         }
 

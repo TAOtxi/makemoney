@@ -7,9 +7,11 @@ public class calcServerTps {
     private static long lastTick = -1;
     private static long lastTime = -1;
     private static float msTps = 50f;
+    private static boolean sampled;
 
     public static void onSetTime(long currentTick) {
-        if (lastTick == -1) {
+        if (lastTick == -1 || currentTick < lastTick) {
+            reset();
             lastTick = currentTick;
             lastTime = System.nanoTime();
             return;
@@ -28,12 +30,19 @@ public class calcServerTps {
 
         float instanceMsTps = (float) deltaTime / (float) deltaTick / 1e6f;
         msTps = 0.9f * msTps + 0.1f * instanceMsTps;
+        sampled = true;
+    }
+
+    static boolean hasSample() {
+        // 补救命令可能切换维度，初始的 20 TPS 不能作为服务器已恢复的依据。
+        return sampled || client.hasSingleplayerServer();
     }
 
     public static void reset() {
         lastTick = -1;
         lastTime = -1;
         msTps = 50f;
+        sampled = false;
     }
 
     public static float getTps() {
