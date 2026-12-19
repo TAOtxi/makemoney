@@ -19,6 +19,10 @@ final class DropRules {
     private final Map<String, List<Rule>> byId = new HashMap<>();
     private final List<Rule> general = new ArrayList<>();
 
+    boolean isEmpty() {
+        return byId.isEmpty() && general.isEmpty();
+    }
+
     void add(Item item) {
         Rule rule = new Rule(item);
         if (item.id.equals("*") || rule.idPattern != null) {

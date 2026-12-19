@@ -28,12 +28,17 @@ public class AutoDropConfigGui {
     private static final AutoDropConfig CONFIG = AutoDropConfig.getInstance();
 
     public static Screen createScreen(Screen parent) {
+        boolean wasEnabled = AutoDrop.enabled;
         YetAnotherConfigLib.Builder builder = 
             YetAnotherConfigLib.createBuilder()
                 .title(T.tl("autodrop.name"))
                 .save(() -> {
                     CONFIG.saveConfig();
                     CONFIG.matchItemLists.triggerConfigChange();
+                    if (!wasEnabled && AutoDrop.enabled && Minecraft.getInstance().player != null) {
+                        String reason = Dropper.pauseReason();
+                        if (reason != null) Message.clientSideMsg(T.tl(reason));
+                    }
                     AutoDrop.LOGGER.info("Config saved...");
                 });
         

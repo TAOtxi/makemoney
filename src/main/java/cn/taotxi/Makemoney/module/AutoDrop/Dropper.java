@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 
 import cn.taotxi.Makemoney.config.type.ConfigString;
@@ -26,21 +27,15 @@ import net.minecraft.world.inventory.InventoryMenu;
 
 public class Dropper {
     private static final AutoDropConfig CONFIG = AutoDropConfig.getInstance();
-    private static final Set<Integer> ignoreSlots = new HashSet<>();
+    private static Set<Integer> ignoreSlots;
     private static DropRules rules;
+    private static boolean incompleteRules;
     private static Predicate<ItemStack> heldIdFilter;
     private static Predicate<ItemStack> heldNameFilter;
     private static final Minecraft client = Minecraft.getInstance();
 
     public static void initialize() {
-        CONFIG.ignoreSlots.onChange(
-            (oldValue, newValue) -> {
-                ignoreSlots.clear();
-                for (JsonElement slot : newValue) {
-                    ignoreSlots.add(slot.getAsInt());
-                }
-            }
-        );
+        CONFIG.ignoreSlots.onChange((oldValue, newValue) -> reloadIgnoreSlots(newValue));
         CONFIG.ignoreSlots.triggerConfigChange();
 
         CONFIG.matchItemLists.onChange((oldValue, newValue) -> reloadRules());
@@ -52,6 +47,27 @@ public class Dropper {
             heldNameFilter = compileTrigger(CONFIG.stopWhenNotHoldingItemName, false));
         CONFIG.stopWhenNotHoldingItemId.triggerConfigChange();
         CONFIG.stopWhenNotHoldingItemName.triggerConfigChange();
+    }
+
+    private static void reloadIgnoreSlots(JsonArray values) {
+        // 先校验整张列表。逐个更新会在中途失败时丢失后面槽位的保护。
+        Set<Integer> next = new HashSet<>();
+        for (JsonElement value : values) {
+            try {
+                // 兼容旧配置中的数字字符串，避免 getAsInt 截断小数或超大整数。
+                if (!value.isJsonPrimitive()) throw new NumberFormatException();
+                int slot = Integer.parseInt(value.getAsString());
+                if (slot < InventoryMenu.INV_SLOT_START || slot >= InventoryMenu.USE_ROW_SLOT_END) {
+                    throw new NumberFormatException();
+                }
+                next.add(slot);
+            } catch (NumberFormatException e) {
+                ignoreSlots = null;
+                AutoDrop.LOGGER.error("Invalid ignoreSlots value {}, suspending item cleanup", value);
+                return;
+            }
+        }
+        ignoreSlots = next;
     }
 
     static Predicate<ItemStack> compileTrigger(ConfigString option, boolean byId) {
@@ -77,11 +93,16 @@ public class Dropper {
 
     private static void reloadRules() {
         DropRules next = new DropRules();
+        incompleteRules = false;
         for (int i = 0; i < CONFIG.matchItemLists.size(); i++) {
             try {
                 if (!CONFIG.isMatchItemEnabled(i)) continue;
                 Item item = CONFIG.getStdMatchItem(i);
-                if (item != null) next.add(item);
+                if (item == null) {
+                    incompleteRules = true;
+                } else {
+                    next.add(item);
+                }
             } catch (RuntimeException e) {
                 // 忽略损坏的白名单规则会误丢物品，修正配置前暂停整个匹配器。
                 rules = null;
@@ -92,12 +113,24 @@ public class Dropper {
         rules = next;
     }
 
-    private static boolean canAccessItems() {
-        return rules != null && client.player != null && client.level != null && client.gameMode != null;
+    static String pauseReason() {
+        if (ignoreSlots == null) return "autodrop.paused.ignoreSlots";
+        if (rules == null) return "autodrop.paused.invalidRules";
+        // 白名单时忽略未填完的规则，可能把本想保留的物品丢掉。
+        if (CONFIG.whiteListMode.getValue() && (rules.isEmpty() || incompleteRules)) {
+            return "autodrop.paused.whiteList";
+        }
+        return null;
+    }
+
+    static boolean canInteract(LocalPlayer player) {
+        return player != null && player == client.player && client.level != null && client.gameMode != null
+            && player.isAlive() && !player.isSpectator() && player.containerMenu != null
+            && player.containerMenu.getCarried().isEmpty();
     }
 
     private static boolean canDrop() {
-        if (!AutoDrop.enabled || !canAccessItems()) return false;
+        if (!AutoDrop.enabled || pauseReason() != null || !canInteract(client.player)) return false;
 
         if (CONFIG.stopWhenCrouch.getValue() && client.player.isCrouching()) return false;
         if (CONFIG.stopWhenOpenConfigGui.getValue() && ConfigScreen.isOpenYaclScreen()) return false;
@@ -119,7 +152,7 @@ public class Dropper {
 
     public static void drop() {
         // /ad test 可绕过自动触发条件，但只能操作当前玩家的背包。
-        if (!canAccessItems() || client.player.hasContainerOpen()) return;
+        if (pauseReason() != null || !canInteract(client.player) || client.player.hasContainerOpen()) return;
         List<Integer> slots = collectSlots(client.player.inventoryMenu,
             InventoryMenu.INV_SLOT_START, InventoryMenu.USE_ROW_SLOT_END);
         if (!slots.isEmpty()) startToDropItems(slots);

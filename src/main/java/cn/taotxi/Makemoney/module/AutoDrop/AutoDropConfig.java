@@ -24,6 +24,7 @@ import cn.taotxi.Makemoney.config.type.ConfigString;
 import cn.taotxi.Makemoney.config.ConfigManager;
 import cn.taotxi.Makemoney.util.StringUtil;
 import cn.taotxi.Makemoney.util.game.ItemStackUtil;
+import net.minecraft.world.inventory.InventoryMenu;
 
 public class AutoDropConfig extends ConfigManager {
     private static AutoDropConfig instance = null;
@@ -65,6 +66,18 @@ public class AutoDropConfig extends ConfigManager {
     public final ConfigBoolean  whiteListMode             = new ConfigBoolean("whiteListMode", true, "是否开启白名单模式", this);
     public final ConfigBoolean  foldMatchItemLists        = new ConfigBoolean("foldMatchItemLists", false, "是否折叠物品匹配条件列表", this);
     public final ConfigArray<Item> matchItemLists         = new ConfigArray<>("matchItemLists", "物品匹配条件列表", this, Item.class);
+
+    @Override
+    protected JsonElement invalidValue(String key, JsonElement defaultValue) {
+        if (!ignoreSlots.getKey().equals(key)) return super.invalidValue(key, defaultValue);
+
+        // 无法恢复原保护槽位时，先保护整个背包，等玩家重新指定。
+        JsonArray slots = new JsonArray();
+        for (int slot = InventoryMenu.INV_SLOT_START; slot < InventoryMenu.USE_ROW_SLOT_END; slot++) {
+            slots.add(slot);
+        }
+        return slots;
+    }
 
     public List<String> getAllThrowDirections() {
         return Arrays.stream(Direction.values()).map(Enum::name).collect(Collectors.toList());
@@ -114,7 +127,7 @@ public class AutoDropConfig extends ConfigManager {
     public Item getStdMatchItem(int index) {
         Item matchItem = getGson().fromJson(matchItemLists.getValue().get(index), Item.class);
 
-        if (matchItem.name.isEmpty() || matchItem.id.isEmpty()) {
+        if (matchItem.name.isBlank() || matchItem.id.isBlank()) {
             return null;
         }
 

@@ -153,6 +153,11 @@ public class AutoDrop {
             return;
         }
         
+        String reason = Dropper.pauseReason();
+        if (reason != null) {
+            Message.actionBarMsg(T.tl(reason));
+            return;
+        }
         MutableComponent showMessage = T.tl("autodrop.message.prefix");
         
         MutableComponent seperator = T.l(" | ").withStyle(ChatFormatting.GREEN);
@@ -245,6 +250,13 @@ public class AutoDrop {
     }
 
     private static int test(CommandContext<FabricClientCommandSource> context) {
+        String reason = Dropper.pauseReason();
+        if (reason != null) {
+            context.getSource().sendError(T.tl(reason));
+            return 0;
+        }
+        if (!canCleanInventory(context.getSource())) return 0;
+
         if (TaskUtil.hasTimeTask(TIME_TRIGGER_TASK_NAME)) {
             TaskUtil.resetNextRunTick(TIME_TRIGGER_TASK_NAME);
         }
@@ -276,12 +288,24 @@ public class AutoDrop {
                 T.tl("autodrop.disabled.message")
         );
         toggleSwitch(enable);
+        if (enable) {
+            String reason = Dropper.pauseReason();
+            if (reason != null) context.getSource().sendFeedback(T.tl(reason));
+        }
         return 1;
     }
 
+    private static boolean canCleanInventory(FabricClientCommandSource source) {
+        LocalPlayer player = source.getPlayer();
+        if (Dropper.canInteract(player) && !player.hasContainerOpen()) return true;
+        source.sendError(T.tl("autodrop.paused.inventory"));
+        return false;
+    }
+
     private static int cleanInventory(CommandContext<FabricClientCommandSource> context) {
+        // clean 明确要求清空背包，不应用白名单和忽略槽位。
+        if (!canCleanInventory(context.getSource())) return 0;
         LocalPlayer player = context.getSource().getPlayer();
-        if (player == null || client.level == null || client.gameMode == null || player.hasContainerOpen()) return 0;
 
         InventoryMenu inventoryMenu = player.inventoryMenu;
         for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++) {
