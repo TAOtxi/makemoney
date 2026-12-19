@@ -5,10 +5,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import com.google.gson.JsonElement;
 
+import cn.taotxi.Makemoney.config.type.ConfigString;
 import cn.taotxi.Makemoney.gui.ConfigScreen;
+import cn.taotxi.Makemoney.util.StringUtil;
 import cn.taotxi.Makemoney.util.game.InventoryUtil;
 import cn.taotxi.Makemoney.util.game.ItemStackUtil;
 import net.minecraft.client.Minecraft;
@@ -24,6 +28,8 @@ public class Dropper {
     private static final AutoDropConfig CONFIG = AutoDropConfig.getInstance();
     private static final Set<Integer> ignoreSlots = new HashSet<>();
     private static DropRules rules;
+    private static Predicate<ItemStack> heldIdFilter;
+    private static Predicate<ItemStack> heldNameFilter;
     private static final Minecraft client = Minecraft.getInstance();
 
     public static void initialize() {
@@ -39,6 +45,34 @@ public class Dropper {
 
         CONFIG.matchItemLists.onChange((oldValue, newValue) -> reloadRules());
         CONFIG.matchItemLists.triggerConfigChange();
+
+        CONFIG.stopWhenNotHoldingItemId.onChange((oldValue, newValue) ->
+            heldIdFilter = compileTrigger(CONFIG.stopWhenNotHoldingItemId, true));
+        CONFIG.stopWhenNotHoldingItemName.onChange((oldValue, newValue) ->
+            heldNameFilter = compileTrigger(CONFIG.stopWhenNotHoldingItemName, false));
+        CONFIG.stopWhenNotHoldingItemId.triggerConfigChange();
+        CONFIG.stopWhenNotHoldingItemName.triggerConfigChange();
+    }
+
+    static Predicate<ItemStack> compileTrigger(ConfigString option, boolean byId) {
+        String value = option.getValue();
+        if (value.isEmpty()) return stack -> false;
+        if (value.equals("*")) return stack -> true;
+
+        Predicate<String> matches;
+        if (StringUtil.isRegex(value)) {
+            try {
+                matches = Pattern.compile(StringUtil.getRawRegex(value)).asMatchPredicate();
+            } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+                AutoDrop.LOGGER.warn("Invalid pattern for {}, disabling this trigger", option.getKey(), e);
+                return stack -> false;
+            }
+        } else {
+            String literal = byId ? ItemStackUtil.withDefaultNamespace(value) : value;
+            matches = literal::equals;
+        }
+        return stack -> !stack.isEmpty()
+            && matches.test(byId ? ItemStackUtil.getId(stack) : ItemStackUtil.getName(stack));
     }
 
     private static void reloadRules() {
@@ -70,22 +104,8 @@ public class Dropper {
 
         if (CONFIG.stopWhenNotHoldingItem.getValue()) {
             ItemStack heldItem = client.player.getMainHandItem();
-            String itemName = CONFIG.stopWhenNotHoldingItemName.getValue();
-            String itemId = CONFIG.stopWhenNotHoldingItemId.getValue();
-            if (itemName.isEmpty() || itemId.isEmpty()) return false;
-
-            if (
-                !itemName.equals("*") &&
-                !ItemStackUtil.equalName(heldItem, itemName)
-            )
-                return false;
-
-            if (
-                !itemId.equals("*") &&
-                !ItemStackUtil.equalIdWithDefaultNamespace(heldItem, itemId)
-            )
-                return false;
-        };
+            return heldIdFilter.test(heldItem) && heldNameFilter.test(heldItem);
+        }
 
         return true;
     }

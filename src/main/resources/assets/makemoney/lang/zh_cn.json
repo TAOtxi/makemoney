@@ -115,7 +115,7 @@
     "makemoney.autodrop.ignoreCurrentSlot": "§d懒人添加按钮",
     "makemoney.autodrop.ignoreCurrentSlot.desc": "一键将当前背包内不为空的槽位添加到忽略列表",
     "makemoney.autodrop.ignoreSlots": "忽略的物品槽位",
-    "makemoney.autodrop.ignoreSlots.desc": "指定要忽略的物品槽位。\n\n具体的槽位分布如上图所示，使用逗号分隔多个物品槽位，比如 0, 1, 2, 3。",
+    "makemoney.autodrop.ignoreSlots.desc": "指定要忽略的背包槽位（9–44）。请参照上图，用逗号分隔多个槽位，例如 9, 10, 11。",
     "makemoney.autodrop.ignore.current.message": "§7[§d自动丢弃§7] §7当前忽略的槽位设置为 §e%s",
     "makemoney.autodrop.ignore.reset.message": "§7[§d自动丢弃§7] §7已清空忽略的槽位",
     "makemoney.autodrop.ignore.invalid.message": "§7[§d自动丢弃§7] §c无法解析槽位列表 §e%s§c，请使用逗号分隔的数字，如 9,10,11",

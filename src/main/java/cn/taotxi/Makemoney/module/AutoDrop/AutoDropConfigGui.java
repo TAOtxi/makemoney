@@ -1,11 +1,9 @@
 package cn.taotxi.Makemoney.module.AutoDrop;
 
-import java.util.Comparator;
-import java.util.List;
-
 import cn.taotxi.Makemoney.Makemoney;
 import cn.taotxi.Makemoney.gui.ConfigScreen;
 import cn.taotxi.Makemoney.gui.Factory;
+import cn.taotxi.Makemoney.util.Message;
 import cn.taotxi.Makemoney.util.StringUtil;
 import cn.taotxi.Makemoney.util.T;
 import cn.taotxi.Makemoney.util.game.InventoryUtil;
@@ -25,7 +23,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.inventory.InventoryMenu;
 
 public class AutoDropConfigGui {
     private static final AutoDropConfig CONFIG = AutoDropConfig.getInstance();
@@ -96,17 +93,15 @@ public class AutoDropConfigGui {
                     StringUtil.join(CONFIG.ignoreSlots.getDefaultValue()),
                     () -> StringUtil.join(CONFIG.ignoreSlots.getValue()),
                     val -> {
-                        List<Integer> slots = StringUtil.strToIntList(val);
-                        slots.sort(Comparator.naturalOrder());
-                        for (int i=slots.size()-1; i>0; i--) {
-                            if (slots.get(i) < InventoryMenu.INV_SLOT_START ||
-                                slots.get(i) >= InventoryMenu.USE_ROW_SLOT_END ||
-                                slots.get(i) == slots.get(i-1)
-                            ) {
-                                slots.remove(i);
+                        try {
+                            CONFIG.ignoreSlots.setValue(AutoDrop.parseIgnoreSlots(val));
+                        } catch (NumberFormatException e) {
+                            if (Minecraft.getInstance().player != null) {
+                                Message.clientSideMsg(T.tl("autodrop.ignore.invalid.message", val));
+                            } else {
+                                AutoDrop.LOGGER.warn("Invalid ignoreSlots: {}", val);
                             }
                         }
-                        CONFIG.ignoreSlots.setValue(slots);
                     }
                 )
                 .controller(StringControllerBuilder::create)
@@ -133,7 +128,7 @@ public class AutoDropConfigGui {
                     CONFIG.timeTriggerInterval::getValue,
                     CONFIG.timeTriggerInterval::setValue
                 )
-                .controller(IntegerFieldControllerBuilder::create)
+                .controller(opt -> IntegerFieldControllerBuilder.create(opt).min(1))
                 .build()
         );
 

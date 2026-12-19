@@ -1,8 +1,8 @@
 package cn.taotxi.Makemoney.module.AutoDrop;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 
 import com.google.gson.JsonArray;
 import com.mojang.brigadier.CommandDispatcher;
@@ -19,7 +19,6 @@ import cn.taotxi.Makemoney.util.StringUtil;
 import cn.taotxi.Makemoney.util.T;
 import cn.taotxi.Makemoney.util.TaskUtil;
 import cn.taotxi.Makemoney.util.game.InventoryUtil;
-import cn.taotxi.Makemoney.util.game.ItemStackUtil;
 import cn.taotxi.Makemoney.util.help.HelpMenu;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -48,7 +47,7 @@ public class AutoDrop {
         .entry("itemTrigger <on|off>", MODULE_NAME + ".help.itemTrigger")
         .entry("containerTrigger <on|off>", MODULE_NAME + ".help.containerTrigger")
         .entry("ignore current", MODULE_NAME + ".help.ignoreCurrent")
-        .entry("ignore set 1,2,3", MODULE_NAME + ".help.ignoreSet")
+        .entry("ignore set 9,10,11", MODULE_NAME + ".help.ignoreSet")
         .entry("ignore clear", MODULE_NAME + ".help.ignoreClear")
         .entry("test", MODULE_NAME + ".help.test")
         .entry("clean", MODULE_NAME + ".help.clean")
@@ -56,7 +55,7 @@ public class AutoDrop {
         .build();
     public static final MLogger LOGGER = new MLogger(MODULE_NAME);
     public static boolean enabled = false;
-    private static boolean dropThrottleFlag = true;
+    private static Predicate<ItemStack> pickupFilter;
     private static final Minecraft client = Minecraft.getInstance();
     private static final AutoDropConfig CONFIG = AutoDropConfig.getInstance();
     private static final String TIME_TRIGGER_TASK_NAME = "autoDropTimeTrigger";
@@ -67,6 +66,7 @@ public class AutoDrop {
         CONFIG.loadConfig();
 
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((mc, level) -> {
+            TaskUtil.removeTimeTask(PICK_UP_DROP_TASK_NAME);
             if (CONFIG.turnOffWhenChangeWorld.getValue()) {
                 toggleSwitch(false);
             }
@@ -74,6 +74,19 @@ public class AutoDrop {
 
         CONFIG.isShowAttentionMsg.onChange((oldValue, newValue) -> onConfigChange());
         CONFIG.isTimeTrigger.onChange((oldValue, newValue) -> onConfigChange());
+        CONFIG.timeTriggerInterval.onChange((oldValue, newValue) -> {
+            // 修改间隔后从当前 tick 开始重新计时，避免仍按旧间隔触发下一次清理。
+            TaskUtil.removeTimeTask(TIME_TRIGGER_TASK_NAME);
+            onConfigChange();
+        });
+        CONFIG.isPickUpItemTrigger.onChange((oldValue, newValue) -> {
+            if (!newValue) TaskUtil.removeTimeTask(PICK_UP_DROP_TASK_NAME);
+        });
+        CONFIG.triggerItemId.onChange((oldValue, newValue) -> {
+            TaskUtil.removeTimeTask(PICK_UP_DROP_TASK_NAME);
+            pickupFilter = Dropper.compileTrigger(CONFIG.triggerItemId, true);
+        });
+        CONFIG.triggerItemId.triggerConfigChange();
 
         Dropper.initialize();
     }
@@ -85,42 +98,27 @@ public class AutoDrop {
         onConfigChange();
     }
 
-    public static void onPickUpDrop() {
-        dropThrottleFlag = false;
-
+    private static void onPickUpDrop() {
         if (TaskUtil.hasTimeTask(TIME_TRIGGER_TASK_NAME)) {
             TaskUtil.resetNextRunTick(TIME_TRIGGER_TASK_NAME);
         }
 
-        TaskUtil.createOnceTimeTask(PICK_UP_DROP_TASK_NAME, () -> {
-            Dropper.tryToDropItems();
-            dropThrottleFlag = true;
-        }, 4);
+        TaskUtil.createOnceTimeTask(PICK_UP_DROP_TASK_NAME, Dropper::tryToDropItems, 4);
     }
 
     public static void onConfigChange() {
-        if (!enabled) {
-            TaskUtil.removeTimeTask(SHOW_ATTENTION_MSG_TASK_NAME);
-            TaskUtil.removeTimeTask(TIME_TRIGGER_TASK_NAME);
-            return;
-        }
+        if (!enabled) TaskUtil.removeTimeTask(PICK_UP_DROP_TASK_NAME);
 
-        if (
-            CONFIG.isShowAttentionMsg.getValue() &&
-            !TaskUtil.hasTimeTask(SHOW_ATTENTION_MSG_TASK_NAME)
-        ) {
+        if (!enabled || !CONFIG.isShowAttentionMsg.getValue()) {
+            TaskUtil.removeTimeTask(SHOW_ATTENTION_MSG_TASK_NAME);
+        } else if (!TaskUtil.hasTimeTask(SHOW_ATTENTION_MSG_TASK_NAME)) {
             createShowAttentionMsgTask();
-        } else if (!CONFIG.isShowAttentionMsg.getValue()) {
-            TaskUtil.removeTimeTask(SHOW_ATTENTION_MSG_TASK_NAME);
         }
 
-        if (
-            CONFIG.isTimeTrigger.getValue() &&
-            !TaskUtil.hasTimeTask(TIME_TRIGGER_TASK_NAME)
-        ) {
-            createTimeTriggerTask();
-        } else if (!CONFIG.isTimeTrigger.getValue()) {
+        if (!enabled || !CONFIG.isTimeTrigger.getValue() || CONFIG.timeTriggerInterval.getValue() < 1) {
             TaskUtil.removeTimeTask(TIME_TRIGGER_TASK_NAME);
+        } else if (!TaskUtil.hasTimeTask(TIME_TRIGGER_TASK_NAME)) {
+            createTimeTriggerTask();
         }
     }
 
@@ -142,7 +140,7 @@ public class AutoDrop {
 
     private static void showAttentionMsg() {
         if (client.player == null) return;
-        boolean isTimeTrigger = CONFIG.isTimeTrigger.getValue();
+        boolean isTimeTrigger = TaskUtil.hasTimeTask(TIME_TRIGGER_TASK_NAME);
         boolean isPickUpItemTrigger = CONFIG.isPickUpItemTrigger.getValue();
         boolean isDropWhenOpenContainer = CONFIG.dropWhenOpenContainer.getValue();
 
@@ -190,31 +188,9 @@ public class AutoDrop {
     }
 
     public static void onTakeItemEntity(ItemEntity itemEntity) {
-        if (!enabled || !dropThrottleFlag) return;
-        if (!CONFIG.isPickUpItemTrigger.getValue()) return;
-
-        String triggerItemId = CONFIG.triggerItemId.getValue();
-        if (triggerItemId.equals("*")) {
-            onPickUpDrop();
-            return;
-        }
-        if (triggerItemId.isEmpty()) return;
-        
-        ItemStack itemStack = itemEntity.getItem();
-        if (
-            StringUtil.isRegex(triggerItemId) &&
-            ItemStackUtil.equalId(itemStack, triggerItemId)
-        ) {
-            onPickUpDrop();
-            return;
-        }
-        if (
-            !StringUtil.isRegex(triggerItemId) &&
-            ItemStackUtil.equalIdWithDefaultNamespace(itemStack, triggerItemId)
-        ) {
-            onPickUpDrop();
-            return;
-        }
+        if (!enabled || !CONFIG.isPickUpItemTrigger.getValue()) return;
+        if (TaskUtil.hasTimeTask(PICK_UP_DROP_TASK_NAME)) return;
+        if (pickupFilter.test(itemEntity.getItem())) onPickUpDrop();
     }
 
     public static void registerCommand(CommandDispatcher<FabricClientCommandSource> dispatcher, CommandBuildContext registryAccess) {
@@ -305,7 +281,7 @@ public class AutoDrop {
 
     private static int cleanInventory(CommandContext<FabricClientCommandSource> context) {
         LocalPlayer player = context.getSource().getPlayer();
-        if (player.hasContainerOpen()) return 1;
+        if (player == null || client.level == null || client.gameMode == null || player.hasContainerOpen()) return 0;
 
         InventoryMenu inventoryMenu = player.inventoryMenu;
         for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++) {
@@ -391,25 +367,28 @@ public class AutoDrop {
         return builder.buildFuture();
     }
 
+    static List<Integer> parseIgnoreSlots(String value) {
+        List<Integer> slots = StringUtil.strToIntList(value).stream()
+            .filter(slot -> slot >= InventoryMenu.INV_SLOT_START && slot < InventoryMenu.USE_ROW_SLOT_END)
+            .distinct()
+            .sorted()
+            .toList();
+        // 仅显式清空允许移除全部保护槽位，输错一串槽号时保留原有配置。
+        if (slots.isEmpty() && !value.isBlank()) throw new NumberFormatException(value);
+        return slots;
+    }
+
     private static int setIgnoreSlots(CommandContext<FabricClientCommandSource> context) {
         String value = context.getArgument("slots", String.class);
 
         List<Integer> slots;
         try {
-            slots = StringUtil.strToIntList(value);
+            slots = parseIgnoreSlots(value);
         } catch (NumberFormatException e) {
             context.getSource().sendError(T.tl("autodrop.ignore.invalid.message", value));
             return 0;
         }
 
-        slots.sort(Comparator.naturalOrder());
-        for (int i=slots.size()-1; i>=0; i--) {
-            if (slots.get(i) < InventoryMenu.INV_SLOT_START ||
-                slots.get(i) >= InventoryMenu.USE_ROW_SLOT_END ||
-                (i > 0 && slots.get(i) == slots.get(i-1))) {
-                slots.remove(i);
-            }
-        }
         CONFIG.ignoreSlots.setValue(slots);
         CONFIG.saveConfig();
         String slotsStr = slots.toString();

@@ -115,7 +115,7 @@
     "makemoney.autodrop.ignoreCurrentSlot": "Add current non-empty slot",
     "makemoney.autodrop.ignoreCurrentSlot.desc": "Add the current non-empty slot to the ignore list in one click",
     "makemoney.autodrop.ignoreSlots": "Ignore slots",
-    "makemoney.autodrop.ignoreSlots.desc": "Specify the slots to ignore.\n\nSpecific slot distribution is as shown in the image above, with slots separated by \",\". \n\nExample: 0, 1, 2, 3",
+    "makemoney.autodrop.ignoreSlots.desc": "Enter inventory slots to ignore (9–44). Use the diagram above and separate multiple slots with commas, e.g. 9, 10, 11.",
     "makemoney.autodrop.ignore.current.message": "§7[§dAutoDrop§7] §7Current ignore slots: §e%s",
     "makemoney.autodrop.ignore.reset.message": "§7[§dAutoDrop§7] §7Ignore slots cleared",
     "makemoney.autodrop.ignore.invalid.message": "§7[§dAutoDrop§7] §cCannot parse the slot list §e%s§c. Use comma-separated numbers, e.g. 9,10,11",
