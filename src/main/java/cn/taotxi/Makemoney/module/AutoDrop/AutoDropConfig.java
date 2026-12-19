@@ -3,8 +3,10 @@ package cn.taotxi.Makemoney.module.AutoDrop;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -69,7 +71,18 @@ public class AutoDropConfig extends ConfigManager {
     }
 
     public Item getDefaultMatchItem() {
-        return new Item();
+        // 只在创建新匹配组时分配编号，Gson 反序列化已有规则也会调用 Item 的无参构造。
+        Set<String> descriptions = new HashSet<>();
+        for (int i = 0; i < matchItemLists.size(); i++) {
+            descriptions.add(getMatchItemDescription(i));
+        }
+        int index = 0;
+        while (descriptions.contains("Group " + index)) {
+            index++;
+        }
+        Item item = new Item();
+        item.description = "Group " + index;
+        return item;
     }
 
     public String getThrowYawPitch() {
@@ -369,27 +382,7 @@ class Item {
         this.enchantments = enchantments;
     }
 
-    public Item() {
-        AutoDropConfig config = AutoDropConfig.getInstance();
-        int size = config.matchItemLists.size();
-        for (int i=0; i<size; i++) {
-            String desc = "Group " + i;
-            boolean hasSameDesc = false;
-            
-            for (int j=0; j<size; j++) {
-                if (config.getMatchItemDescription(j).equals(desc)) {
-                    hasSameDesc = true;
-                    break;
-                }
-            }
-            if (!hasSameDesc) {
-                this.description = desc;
-                return;
-            }
-        }
-
-        this.description = "Group " + size;
-    }
+    public Item() {}
 
     public static List<String> parseTags(String tagsStr) {
         List<String> tags = StringUtil.strToList(tagsStr);

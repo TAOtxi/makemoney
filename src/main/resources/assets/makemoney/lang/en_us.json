@@ -165,7 +165,7 @@
     "makemoney.autodrop.matchItem.itemID": "Item ID",
     "makemoney.autodrop.matchItem.itemID.desc": "Specify the item ID to match. Such as \"blaze_rod\".\n\n * matches all item IDs.\n\nYou can use the format /minecraft:(?:diamond|netherite).*/ to match all diamond and netherite items.\n\nFor detailed item IDs, please refer to https://minecraft.wiki/w/Java_Edition_data_values#Items",
     "makemoney.autodrop.matchItem.durability": "Item durability",
-    "makemoney.autodrop.matchItem.durability.desc": "By matching the minimum durability required, if the item does not have durability attributes, it can be directly matched.\n\nSpecial values:\n\n-1 matches items with full durability.\n\n-2 matches items with non-full durability.",
+    "makemoney.autodrop.matchItem.durability.desc": "Set the minimum remaining durability. Use 0 to skip this check. Other values require a damageable item.\n\nUse -1 for full durability or -2 for a damaged item.",
     "makemoney.autodrop.matchItem.itemTags": "Item tags",
     "makemoney.autodrop.matchItem.itemTags.desc": "Specify the item tags to match. Such as \"#head_armor\".\n\n * matches all item tags.\n\nYou can use the format #tag to match.\n\nExample: #a, #b, #c.\n\nFor detailed item tags, please refer to https://minecraft.wiki/w/Item_tag_(Java_Edition)",
     "makemoney.autodrop.matchItem.minEnchantRequir": "Minimum enchant enchantments",

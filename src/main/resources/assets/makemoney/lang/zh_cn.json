@@ -165,7 +165,7 @@
     "makemoney.autodrop.matchItem.itemID": "物品ID",
     "makemoney.autodrop.matchItem.itemID.desc": "指定要匹配的物品ID，比如 \"stick\"。\n\n置空则忽略此项。\n\n * 表示匹配所有物品ID。\n\n可以用形如 /正则表达式/ 来匹配，同时需要加上命名空间前缀。\n\n例如 /minecraft:(?:diamond|netherite)_.*/。\n\n详细物品ID请查阅：https://zh.minecraft.wiki/w/Java版数据值#物品",
     "makemoney.autodrop.matchItem.durability": "物品耐久",
-    "makemoney.autodrop.matchItem.durability.desc": "通过匹配所需的最小耐久，若物品无耐久属性则直接通过匹配。\n\n特殊值：\n\n-1 表示匹配满耐久物品，\n\n-2 表示匹配耐久未满的物品。",
+    "makemoney.autodrop.matchItem.durability.desc": "设置物品所需的最低剩余耐久。0 表示不检查耐久，其他值只匹配有耐久的物品。\n\n-1 匹配满耐久物品，-2 匹配已损耗的物品。",
     "makemoney.autodrop.matchItem.itemTags": "物品标签",
     "makemoney.autodrop.matchItem.itemTags.desc": "指定要匹配的物品标签，比如 \"#head_armor\"。\n\n空值或 * 表示匹配所有物品标签。\n\n需要匹配多个标签时，使用逗号分隔，比如\"#a, #b, #c\"。\n\n详细标签内容请查阅：https://zh.minecraft.wiki/w/Java版标签/物品",
     "makemoney.autodrop.matchItem.minEnchantRequir": "最小匹配魔咒数",

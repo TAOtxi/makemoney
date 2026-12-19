@@ -9,8 +9,6 @@ import java.util.Set;
 import com.google.gson.JsonElement;
 
 import cn.taotxi.Makemoney.gui.ConfigScreen;
-import cn.taotxi.Makemoney.util.CommonUtil;
-import cn.taotxi.Makemoney.util.game.EnchantmentHelper;
 import cn.taotxi.Makemoney.util.game.InventoryUtil;
 import cn.taotxi.Makemoney.util.game.ItemStackUtil;
 import net.minecraft.client.Minecraft;
@@ -25,7 +23,7 @@ import net.minecraft.world.inventory.InventoryMenu;
 public class Dropper {
     private static final AutoDropConfig CONFIG = AutoDropConfig.getInstance();
     private static final Set<Integer> ignoreSlots = new HashSet<>();
-    private static final List<Item> matchItemList = new ArrayList<>();
+    private static DropRules rules;
     private static final Minecraft client = Minecraft.getInstance();
 
     public static void initialize() {
@@ -39,26 +37,33 @@ public class Dropper {
         );
         CONFIG.ignoreSlots.triggerConfigChange();
 
-        CONFIG.matchItemLists.onChange(
-            (oldValue, newValue) -> {
-                matchItemList.clear();
-                for (int i = 0; i < newValue.size(); i++) {
-                    JsonElement item = newValue.get(i);
-                    if (item.getAsJsonObject().get("enabled").getAsBoolean()) {
-                        Item matchItem = CONFIG.getStdMatchItem(i);
-                        if (matchItem == null) continue;
-
-                        matchItemList.add(matchItem);
-                    }
-                }
-            }
-        );
+        CONFIG.matchItemLists.onChange((oldValue, newValue) -> reloadRules());
         CONFIG.matchItemLists.triggerConfigChange();
     }
 
+    private static void reloadRules() {
+        DropRules next = new DropRules();
+        for (int i = 0; i < CONFIG.matchItemLists.size(); i++) {
+            try {
+                if (!CONFIG.isMatchItemEnabled(i)) continue;
+                Item item = CONFIG.getStdMatchItem(i);
+                if (item != null) next.add(item);
+            } catch (RuntimeException e) {
+                // 忽略损坏的白名单规则会误丢物品，修正配置前暂停整个匹配器。
+                rules = null;
+                AutoDrop.LOGGER.error("Invalid matchItemLists[{}], suspending item cleanup", i, e);
+                return;
+            }
+        }
+        rules = next;
+    }
+
+    private static boolean canAccessItems() {
+        return rules != null && client.player != null && client.level != null && client.gameMode != null;
+    }
+
     private static boolean canDrop() {
-        if (!AutoDrop.enabled) return false;
-        if (client.player == null) return false;
+        if (!AutoDrop.enabled || !canAccessItems()) return false;
 
         if (CONFIG.stopWhenCrouch.getValue() && client.player.isCrouching()) return false;
         if (CONFIG.stopWhenOpenConfigGui.getValue() && ConfigScreen.isOpenYaclScreen()) return false;
@@ -86,35 +91,29 @@ public class Dropper {
     }
 
     public static void tryToDropItems() {
-        if (!canDrop()) return;
-
-        if (client.player.hasContainerOpen()) return;
-        if (CONFIG.triggerMinCount.getValue() > 0 && CONFIG.triggerMinCount.getValue() > notEmptySlotCount()) return;
-
+        if (!canDrop() || client.player.hasContainerOpen()) return;
+        int minimum = CONFIG.triggerMinCount.getValue();
+        if (minimum > 0 && notEmptySlotCount() < minimum) return;
         drop();
     }
 
     public static void drop() {
-        final List<Integer> dropSlots = new ArrayList<>();
-        InventoryMenu inventoryMenu = client.player.inventoryMenu;
-        boolean isWhiteListMode = CONFIG.whiteListMode.getValue();
+        // /ad test 可绕过自动触发条件，但只能操作当前玩家的背包。
+        if (!canAccessItems() || client.player.hasContainerOpen()) return;
+        List<Integer> slots = collectSlots(client.player.inventoryMenu,
+            InventoryMenu.INV_SLOT_START, InventoryMenu.USE_ROW_SLOT_END);
+        if (!slots.isEmpty()) startToDropItems(slots);
+    }
 
-        for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++) {
-            if (ignoreSlots.contains(i)) continue;
-
-            ItemStack item = inventoryMenu.getSlot(i).getItem();
-            if (item.isEmpty()) continue;
-
-            if (
-                (isWhiteListMode && !isEqualItem(item, matchItemList)) ||
-                (!isWhiteListMode && isEqualItem(item, matchItemList))
-            ) {
-                dropSlots.add(i);
-            };
+    private static List<Integer> collectSlots(AbstractContainerMenu menu, int start, int endExclusive) {
+        List<Integer> slots = new ArrayList<>();
+        boolean whiteList = CONFIG.whiteListMode.getValue();
+        for (int slot = start; slot < endExclusive; slot++) {
+            if (menu instanceof InventoryMenu && ignoreSlots.contains(slot)) continue;
+            ItemStack stack = menu.getSlot(slot).getItem();
+            if (!stack.isEmpty() && rules.matches(stack) != whiteList) slots.add(slot);
         }
-        if (dropSlots.isEmpty()) return;
-
-        startToDropItems(dropSlots);
+        return slots;
     }
 
     public static void startToDropItems(List<Integer> dropSlots) {
@@ -129,85 +128,17 @@ public class Dropper {
     }
 
     public static int notEmptySlotCount() {
-        return InventoryUtil.getInventoryNotEmptySlots().size();
+        return InventoryMenu.USE_ROW_SLOT_END - InventoryMenu.INV_SLOT_START - InventoryUtil.getInventoryEmptySlotCount();
     }
 
     public static boolean isEqualItem(ItemStack item) {
-        return isEqualItem(item, matchItemList);
+        return rules != null && rules.matches(item);
     }
 
     public static boolean isEqualItem(ItemStack item, List<Item> matchLists) {
-        for (Item check: matchLists){
-            // if (!check.enabled) continue;
-            // AutoDrop.LOGGER.info("Checker: {}", check.description);
-            // AutoDrop.LOGGER.info("Name: {} --- {}", ItemStackUtil.getName(item), check.name);
-            // AutoDrop.LOGGER.info("Id: {} --- {}", ItemStackUtil.getId(item), check.id);
-            // AutoDrop.LOGGER.info("");
-
-
-            // check name
-            if (!check.name.equals("*") && !ItemStackUtil.equalName(item, check.name)) {
-                continue;
-            }
-            // check id
-            if (!check.id.equals("*") && !ItemStackUtil.equalId(item, check.id)) {
-                continue;
-            }
-
-            // check durability
-            if (check.durability != 0) {
-                if (!item.isDamageableItem()) {
-                    continue;
-                }
-                if (check.durability == -1 && item.getDamageValue() > 0) {
-                    continue;
-                }
-                if (check.durability == -2 && item.getDamageValue() == 0) {
-                    continue;
-                }
-
-                if (item.getMaxDamage() - item.getDamageValue() < check.durability) {
-                    continue;
-                }
-            }
-
-            if (!check.tags.isEmpty()) {
-                List<String> itemTags = ItemStackUtil.getTags(item);
-                // check tag
-                if (!CommonUtil.hasIntersection_hash(itemTags, check.tags)) {
-                    continue;
-                };
-            }
-
-            if (check.enchantments.size() == 0 ||
-                check.minEnchantRequir == 0) {    // 匹配通过
-                return true;
-            }
-
-            if (check.enchantments.size() < check.minEnchantRequir) {
-                continue;   // 不可能通过匹配
-            }
-
-            int minEnchantRequir = check.minEnchantRequir == -1 ? check.enchantments.size() : check.minEnchantRequir;
-            int hasEnchantCount = calEnchantCounts(item, check.enchantments);
-            if (hasEnchantCount >= minEnchantRequir) {
-                return true;   // ✔
-            }
-        }
-        return false;
-    }
-
-    private static int calEnchantCounts(ItemStack item, Map<String, Integer> enchantments) {
-        int counter = 0;
-        Map<String, Integer> itemEnchantments = EnchantmentHelper.getEnchantments(item);
-        for (Map.Entry<String, Integer> entry: itemEnchantments.entrySet()) {
-            String ID = entry.getKey();
-            int level = entry.getValue();
-            if (level >= enchantments.getOrDefault(ID, 6666)) {
-                counter++;
-            }
-        }
-        return counter;
+        DropRules customRules = new DropRules();
+        matchLists.forEach(customRules::add);
+        return customRules.matches(item);
     }
 
     private static void dropItems(List<Integer> slots) {
@@ -285,45 +216,18 @@ public class Dropper {
     }
 
     public static void onOpenContainerDrop() {
-        if (!canDrop()) return;
+        if (!CONFIG.dropWhenOpenContainer.getValue() || !canDrop() || !client.player.hasContainerOpen()) return;
 
-        if (!CONFIG.dropWhenOpenContainer.getValue()) return;
-
-        
         AbstractContainerMenu containerMenu = client.player.containerMenu;
         Map.Entry<Integer, Integer> slotRange = InventoryUtil.getContainerSlotRange(containerMenu);
         if (slotRange == null) return;
-        
-        int startSlot = slotRange.getKey();
-        int endSlot = slotRange.getValue();
-        List<Integer> dropSlots = new ArrayList<>(endSlot - startSlot + 1);
 
-        boolean isWhiteListMode = CONFIG.whiteListMode.getValue();
-        for (int i = startSlot; i <= endSlot; i++) {
-            ItemStack item = containerMenu.getSlot(i).getItem();
-            
-            if (item.isEmpty()) continue;
-            
-            if (
-                (isWhiteListMode && !isEqualItem(item, matchItemList)) ||
-                (!isWhiteListMode && isEqualItem(item, matchItemList))
-            ) {
-                dropSlots.add(i);
-            }
+        List<Integer> slots = collectSlots(containerMenu, slotRange.getKey(), slotRange.getValue() + 1);
+        boolean move = CONFIG.putItemInInventoryWhenOpenContainer.getValue();
+        ContainerInput action = move ? ContainerInput.QUICK_MOVE : ContainerInput.THROW;
+        for (int slot : slots) {
+            client.gameMode.handleContainerInput(containerMenu.containerId, slot, move ? 0 : 1, action, client.player);
         }
-        
-        boolean putItemInInventory = CONFIG.putItemInInventoryWhenOpenContainer.getValue();
-        for (int slot: dropSlots) {
-            if (!putItemInInventory) {
-                client.gameMode.handleContainerInput(
-                    containerMenu.containerId, slot, 1, ContainerInput.THROW, client.player);
-            }
-            else {
-                client.gameMode.handleContainerInput(
-                    containerMenu.containerId, slot, 0, ContainerInput.QUICK_MOVE, client.player);
-            }
-        }
-
         client.player.closeContainer();
     }
 }
