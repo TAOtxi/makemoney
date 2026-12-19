@@ -125,13 +125,10 @@ public class InventoryUtil {
 
         if (
             blockState.is(Blocks.DISPENSER) ||
-            blockState.is(Blocks.DROPPER)
+            blockState.is(Blocks.DROPPER) ||
+            blockState.is(Blocks.CRAFTER)
         ) {
             return Map.entry(0, 8);
-        }
-
-        if (blockState.is(Blocks.CRAFTER)) {
-            return Map.entry(1, 9);
         }
 
         return null;
@@ -150,11 +147,9 @@ public class InventoryUtil {
             endSlot = 27 - 1;
         } else if (containerMenu instanceof HopperMenu) {
             endSlot = 5 - 1;
-        } else if (containerMenu instanceof DispenserMenu) {
-            endSlot = 9 - 1;
-        } else if (containerMenu instanceof CrafterMenu) {
-            startSlot = 1;
-            endSlot = startSlot + 9 - 1;
+        } else if (containerMenu instanceof DispenserMenu || containerMenu instanceof CrafterMenu) {
+            // 26.2 的合成器先添加九个输入槽，槽 9 已属于玩家背包，预览槽在最后。
+            endSlot = 8;
         }
 
         if (endSlot < startSlot) {
