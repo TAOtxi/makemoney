@@ -118,9 +118,9 @@ public abstract class ClientPacketListenerMixin extends ClientCommonPacketListen
         };
     }
 
-    @Inject(method = "handleRespawn", at = @At("HEAD"))
+    @Inject(method = "handleRespawn", at = @At("TAIL"))
     public void onRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
-        if (minecraft.isSameThread() && !packet.shouldKeep((byte)2)) {
+        if (minecraft.isSameThread() && !packet.shouldKeep(ClientboundRespawnPacket.KEEP_ENTITY_DATA)) {
             NineteenWorld.onPlayerRespawn();
         };
     }
