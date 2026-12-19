@@ -12,7 +12,6 @@ import java.util.Set;
 
 import org.lwjgl.glfw.GLFW;
 import com.google.common.base.Function;
-import com.mojang.blaze3d.platform.Window;
 
 import cn.taotxi.Makemoney.Makemoney;
 import cn.taotxi.Makemoney.config.MakemoneyConfig;
@@ -57,18 +56,17 @@ public class ConfigScreen {
             YetAnotherConfigLib.createBuilder()
                 .title(T.tl("gui.config.title"))
                 .save(() -> {
-                    NINETEEN_WORLD_CONFIG.saveConfig();
-                    AUTOFISH_CONFIG.saveConfig();
-                    MessageCommandConfig.getInstance().saveConfig();
-                    MenuClickConfig.getInstance().saveConfig();
-                    AutoAFKConfig.getInstance().saveConfig();
-                    AutoAFKConfig.getInstance().positionCheckItems.triggerConfigChange();;
+                    NINETEEN_WORLD_CONFIG.saveIfChanged();
+                    AUTOFISH_CONFIG.saveIfChanged();
+                    MenuClickConfig.getInstance().saveIfChanged();
+                    MENDING_HELPER_CONFIG.saveIfChanged();
+                    MAKEMONEY_CONFIG.saveIfChanged();
 
-                    MENDING_HELPER_CONFIG.saveConfig();
-                    MakemoneyConfig.getInstance().saveConfig();
-
-                    // TODO: 待寻找更合适的触发方式
-                    MessageCommandConfig.getInstance().messageRules.triggerConfigChange();
+                    // 这两个编辑器会原地修改嵌套对象，所有绑定应用完成后只重建一次。
+                    var commands = MessageCommandConfig.getInstance();
+                    if (commands.saveIfChanged()) commands.messageRules.triggerConfigChange();
+                    var afk = AutoAFKConfig.getInstance();
+                    if (afk.saveIfChanged()) afk.positionCheckItems.triggerConfigChange();
                 });
 
         ConfigCategory.Builder nineteenWorldCategory = createNineteenWorldCategory(parent);
@@ -412,10 +410,7 @@ public class ConfigScreen {
                 .name(T.tl("gui.config.open.autodrop"))
                 .text(T.tl("gui.config.open"))
                 .action((screen, option) -> {
-                    YACLScreen autodropScreen = (YACLScreen) AutoDropConfigGui.createScreen(screen);
-                    Window window = Minecraft.getInstance().getWindow(); 
-                    autodropScreen.init(window.getGuiScaledWidth(), window.getGuiScaledHeight());
-                    Minecraft.getInstance().gui.setScreen(autodropScreen);
+                    Minecraft.getInstance().gui.setScreen(AutoDropConfigGui.createScreen(screen));
                 })
                 .build()
         );
@@ -440,7 +435,7 @@ public class ConfigScreen {
             }
             screen.onClose(); // In case finishOrSave doesn't close it.
             YACLScreen newScreen = (YACLScreen) createConfigScreen.apply(parent);
-            newScreen.init(screen.width, screen.height);
+            client.gui.setScreen(newScreen);
             try {
                 newScreen.tabNavigationBar.selectTab(tab, false);
             } catch (IndexOutOfBoundsException e) {
@@ -450,7 +445,6 @@ public class ConfigScreen {
                         newScreen.tabNavigationBar.getTabs().size() - 1
                 );
             }
-            client.gui.setScreen(newScreen);
             GLFW.glfwSetCursorPos(client.getWindow().handle(), x, y);
 
         } catch (Exception e) {

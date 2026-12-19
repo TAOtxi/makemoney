@@ -31,7 +31,7 @@ public class Makemoney implements ModInitializer {
     private static final HelpMenu HELP = HelpMenu.of(MOD_ID, "main.help")
         .alias("mn")
         .runEntry("config", "main.help.config")
-        .entry("config <0-5>", "main.help.configTab")
+        .entry("config <0-" + GuiUtil.LAST_CONFIG_TAB + ">", "main.help.configTab")
         .runEntry("/autodrop help", "main.help.autodrop")
         .runEntry("/autofish help", "main.help.autofish")
         .runEntry("/mendinghelper help", "main.help.mendinghelper")
@@ -73,7 +73,7 @@ public class Makemoney implements ModInitializer {
                         GuiUtil.openYaclScreen(MOD_ID);
                         return 1;
                     })
-                    .then(ClientCommands.argument("tab", IntegerArgumentType.integer(0, 5))
+                    .then(ClientCommands.argument("tab", IntegerArgumentType.integer(0, GuiUtil.LAST_CONFIG_TAB))
                         .executes(context -> {
                             int tab = context.getArgument("tab", Integer.class);
                             GuiUtil.openYaclScreen(MOD_ID, tab);

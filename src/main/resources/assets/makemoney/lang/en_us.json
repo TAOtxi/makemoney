@@ -15,7 +15,7 @@
     "makemoney.main.help.title": "Makemoney Overview",
     "makemoney.main.help.desc": "A toolkit for grinding on NineteenWorld. Click a module below to see its help.",
     "makemoney.main.help.config": "Open the mod config screen",
-    "makemoney.main.help.configTab": "Open the config screen at the given tab index",
+    "makemoney.main.help.configTab": "Open a configuration tab (0–6). Tab 6 opens the module list.",
     "makemoney.main.help.autodrop": "AutoDrop: clean unwanted items out of your inventory",
     "makemoney.main.help.autofish": "AutoFish: cast and reel in automatically",
     "makemoney.main.help.mendinghelper": "MendingHelper: auto repair, enchant and decompose gear",

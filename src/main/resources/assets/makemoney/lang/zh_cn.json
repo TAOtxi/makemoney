@@ -15,7 +15,7 @@
     "makemoney.main.help.title": "Makemoney 总览",
     "makemoney.main.help.desc": "点击即可查看各模块帮助。",
     "makemoney.main.help.config": "打开模组配置界面",
-    "makemoney.main.help.configTab": "打开指定序号的配置分页",
+    "makemoney.main.help.configTab": "按序号打开配置分页（0–6），6 为模块入口",
     "makemoney.main.help.autodrop": "自动丢弃：清理背包内不需要的物品",
     "makemoney.main.help.autofish": "自动钓鱼：自动抛竿收竿",
     "makemoney.main.help.mendinghelper": "装备分解辅助：自动修补、附魔与分解",

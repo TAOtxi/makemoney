@@ -33,8 +33,7 @@ public class AutoDropConfigGui {
             YetAnotherConfigLib.createBuilder()
                 .title(T.tl("autodrop.name"))
                 .save(() -> {
-                    CONFIG.saveConfig();
-                    CONFIG.matchItemLists.triggerConfigChange();
+                    if (CONFIG.saveIfChanged()) CONFIG.matchItemLists.triggerConfigChange();
                     if (!wasEnabled && AutoDrop.enabled && Minecraft.getInstance().player != null) {
                         String reason = Dropper.pauseReason();
                         if (reason != null) Message.clientSideMsg(T.tl(reason));

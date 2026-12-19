@@ -18,6 +18,8 @@ import dev.isxander.yacl3.gui.YACLScreen;
 import net.minecraft.client.Minecraft;
 
 public class GuiUtil {
+    public static final int LAST_CONFIG_TAB = 6;
+    private static final String OPEN_SCREEN = "openYaclScreen";
     private static final Minecraft client = Minecraft.getInstance();
     private static final Map<String, Integer> configTabIndexMap;
 
@@ -29,7 +31,8 @@ public class GuiUtil {
             AutoAFK.MODULE_NAME, 2,
             IgnoreMessage.MODULE_NAME, 3,
             MessageCommand.MODULE_NAME, 4,
-            MenuClick.MODULE_NAME, 5
+            MenuClick.MODULE_NAME, 5,
+            AutoDrop.MODULE_NAME, LAST_CONFIG_TAB
         );
     }
 
@@ -39,11 +42,12 @@ public class GuiUtil {
     }
 
     public static void openYaclScreen(String key, int tabIndex) {
-        TaskUtil.removeTimeTask("openYaclScreen");
-        TaskUtil.createTimeTask("openYaclScreen", () -> {
-            if (client.gui.screen() != null) return;
-            TaskUtil.removeTimeTask("openYaclScreen");
-            
+        TaskUtil.removeTimeTask(OPEN_SCREEN);
+        var player = client.player;
+        var level = client.level;
+        TaskUtil.createOnceTimeTask(OPEN_SCREEN, () -> {
+            if (player == null || client.player != player || client.level != level || client.gui.screen() != null) return;
+
             YACLScreen configScreen;
             if (key.equals(AutoDrop.MODULE_NAME)) {
                 configScreen = (YACLScreen) AutoDropConfigGui.createScreen(null);
@@ -54,18 +58,14 @@ public class GuiUtil {
                 return;
             }
 
-            configScreen.init(
-                client.getWindow().getGuiScaledWidth(), 
-                client.getWindow().getGuiScaledHeight()
-            );
-
+            // 26.2 的 Gui.setScreen 会同步初始化屏幕，之后再切换分页。
+            client.gui.setScreen(configScreen);
             if (tabIndex < 0 || tabIndex >= configScreen.tabNavigationBar.getTabs().size()) {
                 Message.clientSideMsg("Invalid tab: " + tabIndex);
                 return;
             }
 
             configScreen.tabNavigationBar.selectTab(tabIndex, true);
-            client.gui.setScreen(configScreen);
         }, 1);
     }
 
