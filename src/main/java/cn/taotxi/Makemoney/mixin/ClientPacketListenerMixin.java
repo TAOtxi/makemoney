@@ -107,7 +107,7 @@ public abstract class ClientPacketListenerMixin extends ClientCommonPacketListen
 
         // 专用任务优先认领容器。处理过程中可能关屏或更换菜单，不能继续操作玩家背包。
         if (DropItemInShulkerBox.onOpenContainer() || minecraft.player != player || player.containerMenu != menu) return;
-        AutoRepair.onOpenContainer();
+        if (AutoRepair.onOpenContainer()) return;
         if (minecraft.player == player && player.containerMenu == menu) Dropper.onOpenContainerDrop();
     }
 

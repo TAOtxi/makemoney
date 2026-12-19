@@ -1,6 +1,5 @@
 package cn.taotxi.Makemoney.module.MendingHelper;
 
-import java.util.List;
 import java.util.Map;
 
 import cn.taotxi.Makemoney.util.Message;
@@ -8,16 +7,27 @@ import cn.taotxi.Makemoney.util.T;
 import cn.taotxi.Makemoney.util.TaskUtil;
 import cn.taotxi.Makemoney.util.game.EnchantmentHelper;
 import cn.taotxi.Makemoney.util.game.InventoryUtil;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.CrafterMenu;
+import net.minecraft.world.inventory.DispenserMenu;
+import net.minecraft.world.inventory.HopperMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -27,48 +37,42 @@ public class AutoRepair {
     private static final MendingHelperConfig CONFIG = MendingHelperConfig.getInstance();
     private static final String AUTO_REPAIR_CHECK = "autoRepairCheck";
     private static final double BLOCK_INTERACTION_RANGE = 4.5d;
-    private static BlockPos mendingBookPos = null;
-    private static BlockPos anvilPos = null;
-    private static boolean isRepairing = false;
-    private static boolean isGetingMendingBook = false;
-    private static int toGetMendingBookCount = -1;
-    
-    public static void initialize() {
-        CONFIG.mendingBookPositions.onChange(
-            (oldValue, newValue) -> {
-                if (newValue.size() != 3) {
-                    throw new IllegalArgumentException("Mending book positions must be 3 numbers");
-                }
+    private static final int OPEN_TIMEOUT_TICKS = 100;
+    private static BlockPos mendingBookPos;
+    private static BlockPos anvilPos;
+    private static PendingOpen pending;
 
-                mendingBookPos = new BlockPos(
-                    newValue.get(0).getAsInt(),
-                    newValue.get(1).getAsInt(),
-                    newValue.get(2).getAsInt()
-                );
-            }
-        );
-
-        CONFIG.autoRepairEnabled.onChange(
-            (oldValue, newValue) -> {
-                isRepairing = false;
-                isGetingMendingBook = false;
-
-                if (newValue && !TaskUtil.hasTimeTask(AUTO_REPAIR_CHECK)) {
-                    TaskUtil.createTimeTask(AUTO_REPAIR_CHECK, AutoRepair::tick, 20);
-                } else if (!newValue) {
-                    TaskUtil.removeTimeTask(AUTO_REPAIR_CHECK);
-                }
-            }
-        );
-        CONFIG.autoRepairEnabled.triggerConfigChange();
-
-        if (CONFIG.mendingBookPositions.size() == 3) {
-            mendingBookPos = new BlockPos(
-                CONFIG.mendingBookPositions.get(0),
-                CONFIG.mendingBookPositions.get(1),
-                CONFIG.mendingBookPositions.get(2)
-            );
+    // bookCount 为零表示等待铁砧，否则表示等待取书容器。一次只发送一个打开请求。
+    private record PendingOpen(LocalPlayer player, int tick, int bookCount) {
+        boolean isCurrent() {
+            return player == client.player && TaskUtil.getTicker() - tick < OPEN_TIMEOUT_TICKS;
         }
+    }
+
+    public static void initialize() {
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((minecraft, level) -> {
+            pending = null;
+            anvilPos = null;
+        });
+        CONFIG.mendingBookPositions.onChange((oldValue, newValue) -> {
+            pending = null;
+            mendingBookPos = newValue.size() == 3 ? new BlockPos(
+                newValue.get(0).getAsInt(),
+                newValue.get(1).getAsInt(),
+                newValue.get(2).getAsInt()
+            ) : null;
+        });
+        CONFIG.mendingBookPositions.triggerConfigChange();
+
+        CONFIG.autoRepairEnabled.onChange((oldValue, newValue) -> {
+            pending = null;
+            if (newValue && !TaskUtil.hasTimeTask(AUTO_REPAIR_CHECK)) {
+                TaskUtil.createTimeTask(AUTO_REPAIR_CHECK, AutoRepair::tick, 20);
+            } else if (!newValue) {
+                TaskUtil.removeTimeTask(AUTO_REPAIR_CHECK);
+            }
+        });
+        CONFIG.autoRepairEnabled.triggerConfigChange();
     }
 
     private static void disableAutoRepair() {
@@ -90,10 +94,10 @@ public class AutoRepair {
         for (BlockPos pos : BlockPos.withinManhattan(
             BlockPos.containing(eyePos), searchRadius, searchRadius, searchRadius)
         ) {
-            if (eyePos.distanceToSqr(new Vec3(pos))  > maxDistance2) continue;
+            if (eyePos.distanceToSqr(pos.getX(), pos.getY(), pos.getZ()) > maxDistance2) continue;
 
             if (isAnvilBlock(pos)) {
-                return pos;
+                return pos.immutable();
             }
         }
 
@@ -119,72 +123,68 @@ public class AutoRepair {
         return !EnchantmentHelper.hasEnchantment(itemStack, Enchantments.MENDING);
     }
 
-    private static boolean isMendingBook(ItemStack itemStack) {
+    static boolean isMendingBook(ItemStack itemStack) {
         if (!itemStack.is(Items.ENCHANTED_BOOK)) return false;
         return EnchantmentHelper.hasEnchantment(itemStack, Enchantments.MENDING);
     }
 
-    public static boolean isRepairing() {
-        return isRepairing;
+    static boolean claimAnvil() {
+        boolean repairing = pending != null && pending.bookCount == 0 && pending.isCurrent();
+        pending = null;
+        return repairing;
     }
 
-    public static void stopRepairing() {
-        isRepairing = false;
-    }
-
-    public static boolean isGetingMendingBook() {
-        return isGetingMendingBook;
-    }
-
-    public static void onOpenContainer() {
-        if (!isGetingMendingBook || !CONFIG.autoRepairEnabled.getValue()) {
-            isGetingMendingBook = false;
-            return;
-        }
-        tryToGetMendingBookFromContainer();
-    }
-
-    private static void tryToGetMendingBookFromContainer() {
-        if (!client.player.hasContainerOpen()) {
-            throw new IllegalArgumentException("No container open");
+    public static boolean onOpenContainer() {
+        if (client.player != null && client.player.containerMenu instanceof AnvilMenu menu) {
+            return AutoEnchantMending.onContents(menu);
         }
 
-        AbstractContainerMenu containerMenu = client.player.containerMenu;
-        Map.Entry<Integer, Integer> slotRange = InventoryUtil.getContainerSlotRange(containerMenu);
-        if (slotRange == null) {
-            throw new IllegalArgumentException("No supported container " + containerMenu.getClass().getSimpleName());
-        }
+        PendingOpen request = pending;
+        if (request == null) return false;
+        pending = null;
+        if (request.bookCount == 0 || !request.isCurrent() || !CONFIG.autoRepairEnabled.getValue()
+                || client.player == null || client.level == null || client.gameMode == null
+                || !client.player.isAlive() || !client.player.hasContainerOpen()
+                || mendingBookPos == null || !canInteract(mendingBookPos)) return false;
 
-        if (toGetMendingBookCount <= 0) {
-            throw new IllegalArgumentException("toGetMendingBookCount must be greater than 0");
-        }
+        AbstractContainerMenu menu = client.player.containerMenu;
+        BlockState block = client.level.getBlockState(mendingBookPos);
+        Map.Entry<Integer, Integer> range = InventoryUtil.getContainerSlotRange(menu);
+        // 内容包不含方块坐标，只在菜单类型和容量都对应时取书。
+        if (range == null || !range.equals(InventoryUtil.getContainerSlotRange(block))
+                || !matchesStorage(menu, block)) return false;
+        if (!menu.getCarried().isEmpty() || !CONFIG.autoEnchantEnabled.getValue()
+                || !CONFIG.autoReplaceEnabled.getValue()) return true;
 
-        int startSlot = slotRange.getKey();
-        int endSlot = slotRange.getValue();
-
-        boolean hasMendingBook = false;
-        for (int i = startSlot; i <= endSlot; i++) {
-            ItemStack item = containerMenu.getSlot(i).getItem();
-            if (isMendingBook(item)) {
-                hasMendingBook = true;
-                toGetMendingBookCount--;
-                client.gameMode.handleContainerInput(
-                    containerMenu.containerId, i, 0, ContainerInput.QUICK_MOVE, client.player
-                );
+        int remaining = request.bookCount;
+        for (int i = range.getKey(); i <= range.getValue() && remaining > 0; i++) {
+            if (isMendingBook(menu.getSlot(i).getItem())) {
+                client.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.QUICK_MOVE, client.player);
+                remaining--;
             }
-            if (toGetMendingBookCount <= 0) break;
         }
-
         client.player.closeContainer();
-        isGetingMendingBook = false;
-        if (!hasMendingBook) {
+        if (remaining == request.bookCount) {
             Message.clientSideMsg(T.tl("mendingHelper.mendingBookPos.noMendingBook.message"));
             disableAutoRepair();
         }
+        return true;
     }
 
-    private static void tryToOpenMendingBookContainer() {
-        if (toGetMendingBookCount <= 0) return;
+    private static boolean matchesStorage(AbstractContainerMenu menu, BlockState block) {
+        return switch (menu) {
+            case ChestMenu ignored -> block.getBlock() instanceof ChestBlock
+                || block.is(Blocks.BARREL) || block.is(Blocks.ENDER_CHEST);
+            case ShulkerBoxMenu ignored -> block.getBlock() instanceof ShulkerBoxBlock;
+            case HopperMenu ignored -> block.is(Blocks.HOPPER);
+            case DispenserMenu ignored -> block.is(Blocks.DISPENSER) || block.is(Blocks.DROPPER);
+            case CrafterMenu ignored -> block.is(Blocks.CRAFTER);
+            default -> false;
+        };
+    }
+
+    private static void tryToOpenMendingBookContainer(int bookCount) {
+        if (bookCount <= 0) return;
 
         if (mendingBookPos == null) {
             Message.clientSideMsg(T.tl("mendingHelper.mendingBookPos.notSet.message"));
@@ -207,78 +207,57 @@ public class AutoRepair {
             return;
         }
 
-        isGetingMendingBook = true;
-        BlockHitResult hitResult = new BlockHitResult(new Vec3(mendingBookPos), Direction.UP, mendingBookPos, false);
-        client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, hitResult);
+        openBlock(mendingBookPos, bookCount);
     }
 
-    private static boolean canInteract(BlockPos blockPos) {
-        return new Vec3(blockPos).distanceToSqr(client.player.getEyePosition()) <= BLOCK_INTERACTION_RANGE * BLOCK_INTERACTION_RANGE;
+    private static void openBlock(BlockPos pos, int bookCount) {
+        pending = new PendingOpen(client.player, TaskUtil.getTicker(), bookCount);
+        BlockHitResult hit = new BlockHitResult(new Vec3(pos), Direction.UP, pos, false);
+        client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, hit);
+    }
+
+    private static boolean canInteract(BlockPos pos) {
+        return client.player.getEyePosition().distanceToSqr(pos.getX(), pos.getY(), pos.getZ())
+            <= BLOCK_INTERACTION_RANGE * BLOCK_INTERACTION_RANGE;
     }
 
     private static void tick() {
-        if (client.player == null) return;
-        // if (
-        //     !client.player.hasContainerOpen() &&
-        //     (isRepairing || isGetingMendingBook)
-        // ) {
-        //     isRepairing = false;
-        //     isGetingMendingBook = false;
-        //     return;
-        // }
+        if (client.player == null || client.level == null || client.gameMode == null || !client.player.isAlive()) {
+            pending = null;
+            anvilPos = null;
+            return;
+        }
+        if (pending != null && !pending.isCurrent()) pending = null;
+        if (pending != null || client.player.hasContainerOpen() || !client.player.inventoryMenu.getCarried().isEmpty()) return;
 
         int level = client.player.experienceLevel;
         if (level < 5) return;
-
-        if (
-            !CONFIG.autoEnchantEnabled.getValue() ||
-            !CONFIG.autoReplaceEnabled.getValue()
-        ) {
+        if (!CONFIG.autoEnchantEnabled.getValue() || !CONFIG.autoReplaceEnabled.getValue()) {
             Message.clientSideMsg(T.tl("mendingHelper.mendingBookPos.noOpenOtherFunction.message"));
             disableAutoRepair();
             return;
         }
 
-        if (isGetingMendingBook) return;
-        if (isRepairing) return;
-
-        // if (AutoMendingReplace.isOffhandSuitable()) return;
-
-        List<Integer> repairableItemSlots = InventoryUtil.findSuitableSlots(
-            AutoRepair::isNeedRepairNetheriteEquipment);
-
-        int needMendingBookCount = repairableItemSlots.size();
-        if (needMendingBookCount == 0) return;
- 
-        List<Integer> mendingBookSlots = InventoryUtil.findSuitableSlots(AutoRepair::isMendingBook);
-        int mendingBookCount = mendingBookSlots.size();
-
-        if (mendingBookCount == 0) {
-            if (client.player.hasContainerOpen()) {
-                client.player.closeContainer();
-            }
-
-            int emptySlotCount = InventoryUtil.getInventoryEmptySlotCount();
-
-            toGetMendingBookCount = Math.min(needMendingBookCount, level / 2);
-            toGetMendingBookCount = Math.min(toGetMendingBookCount, emptySlotCount);
-
-            // 从容器拿点经验修补
-            tryToOpenMendingBookContainer();
+        int equipment = 0;
+        int emptySlots = 0;
+        boolean hasBook = false;
+        for (int i = InventoryMenu.INV_SLOT_START; i < InventoryMenu.USE_ROW_SLOT_END; i++) {
+            ItemStack item = client.player.inventoryMenu.getSlot(i).getItem();
+            if (item.isEmpty()) emptySlots++;
+            else if (isNeedRepairNetheriteEquipment(item)) equipment++;
+            else if (isMendingBook(item)) hasBook = true;
+            if (hasBook && equipment > 0) break;
+        }
+        if (equipment == 0) return;
+        if (!hasBook) {
+            tryToOpenMendingBookContainer(Math.min(Math.min(equipment, level / 2), emptySlots));
             return;
         }
 
-        if (anvilPos == null || !isAnvilBlock(anvilPos)) {
+        if (anvilPos == null || !canInteract(anvilPos) || !isAnvilBlock(anvilPos)) {
             anvilPos = findAnvilPos();
             if (anvilPos == null) return;
         }
-
-        if (!canInteract(anvilPos)) {
-            return;
-        }
-
-        isRepairing = true;
-        BlockHitResult hitResult = new BlockHitResult(new Vec3(anvilPos), Direction.UP, anvilPos, false);
-        client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, hitResult);
+        openBlock(anvilPos, 0);
     }
 }
