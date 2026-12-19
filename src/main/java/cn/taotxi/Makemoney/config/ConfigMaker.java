@@ -7,14 +7,15 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
+import com.google.gson.JsonIOException;
 import com.google.gson.JsonParseException;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -36,9 +37,11 @@ public class ConfigMaker {
             return defaultConfig.deepCopy();
         }
 
-        try (Reader reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
+        try {
             Makemoney.LOGGER.info("Loading config file {}", file);
-            JsonElement loaded = gson.fromJson(reader, JsonElement.class);
+            // 先关闭文件再恢复，且把读取异常与 JSON 解析失败区分开。
+            String json = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            JsonElement loaded = gson.fromJson(json, JsonElement.class);
 
             // 空文件时 Gson 返回 null；结构与默认配置不一致时同样不可用
             if (loaded == null || loaded.isJsonNull()) {
@@ -63,29 +66,30 @@ public class ConfigMaker {
         }
     }
 
-    public static void saveConfig(String fileName, JsonElement config) {
+    public static boolean saveConfig(String fileName, JsonElement config) {
         if (!configDir.exists()) {
             configDir.mkdirs();
         }
 
         File file = new File(configDir, fileName + ".json");
         Makemoney.LOGGER.info("Saving config file {}", file);
-        writeConfig(file, config);
+        return writeConfig(file, config);
     }
 
     /**
      * 备份坏掉的配置文件、重写默认配置，并返回可安全交给调用方的副本。
      */
     private static JsonElement recoverWithDefault(File file, JsonElement defaultConfig) {
-        backupBrokenConfig(file);
-        writeConfig(file, defaultConfig);
+        if (backupBrokenConfig(file)) {
+            writeConfig(file, defaultConfig);
+        }
         return defaultConfig.deepCopy();
     }
 
     /**
      * 先写临时文件再原子替换，避免写入中途崩退留下残缺 JSON。
      */
-    private static void writeConfig(File file, JsonElement config) {
+    private static boolean writeConfig(File file, JsonElement config) {
         Path target = file.toPath();
         Path tmp = target.resolveSibling(file.getName() + ".tmp");
 
@@ -101,27 +105,41 @@ public class ConfigMaker {
             } catch (AtomicMoveNotSupportedException e) {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             }
-        } catch (IOException e) {
+            return true;
+        } catch (IOException | JsonIOException e) {
             Makemoney.LOGGER.error("Failed to write config to file {}", file, e);
             try {
                 Files.deleteIfExists(tmp);
             } catch (IOException suppressed) {
                 Makemoney.LOGGER.error("Failed to clean up temp config file {}", tmp, suppressed);
             }
+            return false;
         }
     }
 
     /**
      * 把无法解析的配置文件另存一份，方便用户手动挽回内容。
      */
-    private static void backupBrokenConfig(File file) {
+    static boolean backupBrokenConfig(String fileName) {
+        return backupBrokenConfig(new File(configDir, fileName + ".json"));
+    }
+
+    private static boolean backupBrokenConfig(File file) {
         Path source = file.toPath();
-        Path backup = source.resolveSibling(file.getName() + ".broken");
-        try {
-            Files.move(source, backup, StandardCopyOption.REPLACE_EXISTING);
-            Makemoney.LOGGER.warn("Broken config saved as {}", backup);
-        } catch (IOException e) {
-            Makemoney.LOGGER.error("Failed to back up broken config file {}", file, e);
+        for (int i = 0; ; i++) {
+            String suffix = i == 0 ? ".broken" : ".broken." + i;
+            Path backup = source.resolveSibling(file.getName() + suffix);
+            try {
+                // 保留原文件直到新配置原子写入成功，重复损坏也不覆盖上一次备份。
+                Files.copy(source, backup);
+                Makemoney.LOGGER.warn("Broken config saved as {}", backup);
+                return true;
+            } catch (FileAlreadyExistsException e) {
+                continue;
+            } catch (IOException e) {
+                Makemoney.LOGGER.error("Failed to back up broken config file {}", file, e);
+                return false;
+            }
         }
     }
 }
