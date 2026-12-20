@@ -51,7 +51,7 @@ public class ConfigManager {
             JsonElement value = config.get(key);
             if (value == null) {
                 config.add(key, defaultConfig.get(key).deepCopy());
-            } else if (!accepts(option.getDefaultValue(), value)) {
+            } else if (!accepts(option.getDefaultValue(), value) || !isValidOption(key, value)) {
                 invalid = true;
                 Makemoney.LOGGER.warn("Invalid value for {}.{}, using fallback", MODULE_NAME, key);
                 config.add(key, invalidValue(key, defaultConfig.get(key).deepCopy()));
@@ -62,6 +62,11 @@ public class ConfigManager {
         if (!invalid || ConfigMaker.backupBrokenConfig(MODULE_NAME)) {
             saveIfChanged();
         }
+    }
+
+    // 通过通用类型检查后，模块还可以校验枚举等有明确取值范围的选项。
+    protected boolean isValidOption(String key, JsonElement value) {
+        return true;
     }
 
     // 安全相关的选项可以提供比新安装时更保守的恢复值。

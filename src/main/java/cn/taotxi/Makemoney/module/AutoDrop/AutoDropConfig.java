@@ -68,7 +68,29 @@ public class AutoDropConfig extends ConfigManager {
     public final ConfigArray<Item> matchItemLists         = new ConfigArray<>("matchItemLists", "物品匹配条件列表", this, Item.class);
 
     @Override
+    protected boolean isValidOption(String key, JsonElement value) {
+        if (throwWay.getKey().equals(key)) {
+            return ThrowWay.DIRECTION.name().equals(value.getAsString())
+                || ThrowWay.ROTATION.name().equals(value.getAsString());
+        }
+        if (throwDirection.getKey().equals(key)) {
+            return getAllThrowDirections().contains(value.getAsString());
+        }
+        return true;
+    }
+
+    @Override
     protected JsonElement invalidValue(String key, JsonElement defaultValue) {
+        if (whiteListMode.getKey().equals(key)) {
+            // 模式损坏时无法判断原规则要保留还是丢弃。原文件会备份，恢复后要手动启用规则。
+            JsonElement rules = get(matchItemLists.getKey());
+            if (rules != null && rules.isJsonArray()) {
+                for (JsonElement rule : rules.getAsJsonArray()) {
+                    if (rule.isJsonObject()) rule.getAsJsonObject().addProperty("enabled", false);
+                }
+            }
+            return defaultValue;
+        }
         if (!ignoreSlots.getKey().equals(key)) return super.invalidValue(key, defaultValue);
 
         // 无法恢复原保护槽位时，先保护整个背包，等玩家重新指定。
@@ -104,7 +126,7 @@ public class AutoDropConfig extends ConfigManager {
 
     public void setThrowYawPitch(String yawPitch) {
         List<Float> rotation = StringUtil.parseFloatPos(yawPitch);
-        if (rotation.size() != 2) return;
+        if (rotation.size() != 2 || !Float.isFinite(rotation.get(0)) || !Float.isFinite(rotation.get(1))) return;
 
         throwYaw.setValue(rotation.get(0));
         throwPitch.setValue(rotation.get(1));

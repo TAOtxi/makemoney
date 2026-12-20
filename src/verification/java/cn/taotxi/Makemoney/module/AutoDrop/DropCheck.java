@@ -1,10 +1,16 @@
 package cn.taotxi.Makemoney.module.AutoDrop;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
 
+import net.fabricmc.loader.api.FabricLoader;
+
 public final class DropCheck {
-    public static void run() {
+    public static void run() throws IOException {
         var config = AutoDropConfig.getInstance();
         config.loadConfig();
         config.matchItemLists.add(JsonParser.parseString("""
@@ -34,5 +40,21 @@ public final class DropCheck {
         assert config.getMatchItemDescription(0).equals("Group 1");
         config.removeMatchItem(2);
         assert config.matchItemLists.size() == 2;
+
+        var file = FabricLoader.getInstance().getConfigDir().resolve("makemoney/autodrop.json");
+        String broken = """
+            {"whiteListMode":"unknown","throwWay":"PLAYER","throwDirection":"invalid",
+             "matchItemLists":[{"enabled":true,"id":"diamond","name":"*"}]}
+            """;
+        Files.writeString(file, broken);
+        config.reloadConfig();
+        assert Files.readString(Path.of(file + ".broken")).equals(broken);
+        assert config.whiteListMode.getValue() && !config.isMatchItemEnabled(0);
+        assert config.throwWay.equals(ThrowWay.DIRECTION) && config.throwDirection.equals(Direction.LOOKING);
+        config.reloadConfig();
+        assert !config.isMatchItemEnabled(0) && config.getMatchItemId(0).equals("diamond");
+        config.setThrowYawPitch("<30, 45>");
+        config.setThrowYawPitch("<60, " + "9".repeat(80) + ">");
+        assert config.throwYaw.getValue() == 30 && config.throwPitch.getValue() == 45;
     }
 }

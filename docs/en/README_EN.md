@@ -35,6 +35,8 @@ Open settings with `/makemoney config`, `/mn config` or Mod Menu. Add a tab numb
 Discard unnecessary items in the inventory according to the set matching criteria.<br>
 Match by name, ID, durability, tags or enchantments. Use `*` for an unrestricted name or ID. In whitelist mode, automatic cleanup and `/ad test` pause when no rules are enabled or an enabled rule is incomplete. Use `/ad config` to complete a rule or remove a damaged entry.
 
+If the whitelist setting is corrupted, the mod backs up the original file, restores whitelist mode and disables existing rules. Review the mode and rules before enabling cleanup.
+
 **Risk of item loss.** `/ad test` drops items according to your rules even when AutoDrop is off. `/ad clean` empties your main inventory and hotbar (slots 9–44), including whitelisted items and protected slots.
 
 Basic commands:
