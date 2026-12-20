@@ -20,16 +20,14 @@ import net.minecraft.network.chat.Component;
 
 public class AutoAFKGui {
     private static final AutoAFKConfig CONFIG = AutoAFKConfig.getInstance();
-    private static Screen parent;
 
     public static ConfigCategory.Builder createAutoAFKCategory(Screen parent) {
-        AutoAFKGui.parent = parent;
         ConfigCategory.Builder autoAFKCategory = ConfigCategory.createBuilder()
                 .name(T.tl("autoAFK.category"));
 
         createAutoAttackGroup(autoAFKCategory);
         createTpsCheckGroup(autoAFKCategory);
-        createPositionCheckGroup(autoAFKCategory);
+        createPositionCheckGroup(autoAFKCategory, parent);
 
         return autoAFKCategory;
     }
@@ -178,7 +176,7 @@ public class AutoAFKGui {
         return category;
     }
 
-    public static ConfigCategory.Builder createPositionCheckGroup(ConfigCategory.Builder category) {
+    private static ConfigCategory.Builder createPositionCheckGroup(ConfigCategory.Builder category, Screen parent) {
         OptionGroup.Builder group = OptionGroup.createBuilder()
                 .name(T.tl("autoAFK.positionCheck"))
                 .description(OptionDescription.of(T.tl("autoAFK.positionCheck.desc")));
@@ -225,6 +223,7 @@ public class AutoAFKGui {
 
         for (int index = 0; index < CONFIG.positionCheckItems.size(); index++) {
             final int i = index;
+            if (CONFIG.readPositionCheckItem(i) == null) continue;
 
             OptionGroup.Builder itemGroup = OptionGroup.createBuilder()
                 .name(T.tl("autoAFK.positionCheck.item"))

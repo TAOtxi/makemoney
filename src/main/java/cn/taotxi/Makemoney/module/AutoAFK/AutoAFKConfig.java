@@ -3,7 +3,9 @@ package cn.taotxi.Makemoney.module.AutoAFK;
 import java.util.List;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 
+import cn.taotxi.Makemoney.Makemoney;
 import cn.taotxi.Makemoney.config.ConfigManager;
 import cn.taotxi.Makemoney.config.type.ConfigArray;
 import cn.taotxi.Makemoney.config.type.ConfigBoolean;
@@ -174,8 +176,33 @@ public class AutoAFKConfig extends ConfigManager {
         positionCheckItems.remove(index);
     }
 
-    public List<PositionCheckItem> getPositionCheckItemLists() {
-        return positionCheckItems.getValueAsList();
+    // 运行时和编辑器使用同一份校验，保留损坏项的原始下标和文件内容。
+    PositionCheckItem readPositionCheckItem(int index) {
+        try {
+            JsonObject raw = positionCheckItems.getValueAsObject(index);
+            PositionCheckItem item = positionCheckItems.get(index);
+            if (item.world == null || item.triggerCmd == null
+                    || !("ball".equals(item.type) || "cuboid".equals(item.type))) return null;
+            if (!raw.has("enabled") || raw.get("enabled").isJsonNull()
+                    || !raw.has("isInner") || raw.get("isInner").isJsonNull()) return null;
+
+            if (!hasCoordinates(raw, 1)) return null;
+            if ("ball".equals(item.type)) {
+                if (!Float.isFinite(item.radius) || item.radius <= 0) return null;
+            } else if (!hasCoordinates(raw, 2)) return null;
+            return item;
+        } catch (JsonParseException | IllegalStateException | NumberFormatException e) {
+            Makemoney.LOGGER.warn("Skipping positionCheckItems[{}]: {}", index, e.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean hasCoordinates(JsonObject item, int point) {
+        for (String axis : List.of("x", "y", "z")) {
+            var value = item.get(axis + point);
+            if (value == null || !value.isJsonPrimitive() || !Float.isFinite(value.getAsFloat())) return false;
+        }
+        return true;
     }
 
     public boolean getPositionCheckItemEnabled(int index) {

@@ -1,5 +1,6 @@
 package cn.taotxi.Makemoney.module.AutoAFK;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import cn.taotxi.Makemoney.gui.ConfigScreen;
@@ -18,10 +19,12 @@ public class PositionChecker {
 
     public static void initialize() {
         CONFIG.positionCheckItems.onChange((oldValue, newValue) -> {
-            positionCheckItems = CONFIG.positionCheckItems.getValueAsList();
-            positionCheckItems.removeIf(item -> item == null || !item.isEnabled()
-                || item.getCommand() == null || item.getCommand().isBlank() || item.getWorld() == null
-                || !("ball".equals(item.getType()) || "cuboid".equals(item.getType())));
+            List<PositionCheckItem> active = new ArrayList<>();
+            for (int i = 0; i < newValue.size(); i++) {
+                PositionCheckItem item = CONFIG.readPositionCheckItem(i);
+                if (item != null && item.isEnabled() && !item.getCommand().isBlank()) active.add(item);
+            }
+            positionCheckItems = active;
             updateTask();
         });
         CONFIG.positionCheckEnabled.onChange((oldValue, newValue) -> updateTask());
