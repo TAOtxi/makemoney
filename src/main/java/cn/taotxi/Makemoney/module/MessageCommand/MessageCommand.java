@@ -5,8 +5,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.google.gson.JsonParseException;
-
 import cn.taotxi.Makemoney.util.MLogger;
 import cn.taotxi.Makemoney.util.Message;
 
@@ -27,12 +25,14 @@ public class MessageCommand {
     private static void reloadRules() {
         List<CompiledRule> next = new ArrayList<>();
         for (int i = 0; i < CONFIG.messageRules.size(); i++) {
+            if (!CONFIG.messageRules.getRaw(i).isJsonObject() || !CONFIG.getRuleEnabled(i)) continue;
+            String regex = CONFIG.getRuleMatcher(i);
+            String command = CONFIG.getRuleCommand(i);
+            // 空正则能命中所有消息，未填完的规则不能意外执行命令。
+            if (regex.isEmpty() || command.isEmpty()) continue;
             try {
-                MessageRule rule = CONFIG.getRule(i);
-                if (rule == null || !rule.enabled || rule.matcher == null
-                        || rule.command == null || rule.command.isEmpty()) continue;
-                next.add(CompiledRule.compile(rule.matcher, rule.command));
-            } catch (JsonParseException | IllegalArgumentException e) {
+                next.add(CompiledRule.compile(regex, command));
+            } catch (IllegalArgumentException e) {
                 // 单条错误不能阻止其他规则加载，也不能让客户端启动失败。
                 logger.warn("Skipping messageRules[{}]: {}", i, e.getMessage());
             }

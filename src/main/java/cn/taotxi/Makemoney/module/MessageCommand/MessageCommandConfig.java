@@ -3,7 +3,6 @@ package cn.taotxi.Makemoney.module.MessageCommand;
 import java.util.List;
 import java.util.regex.Pattern;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import cn.taotxi.Makemoney.config.ConfigManager;
@@ -51,11 +50,7 @@ public class MessageCommandConfig extends ConfigManager {
             return;
         }
 
-        // Add to top
-        JsonArray newRules = new JsonArray();
-        newRules.add(ConfigManager.getGson().toJsonTree(rule));
-        newRules.addAll(messageRules.getValue());
-        messageRules.setValue(newRules);
+        messageRules.addTop(rule);
     }
 
     public void addRule() {
@@ -66,51 +61,44 @@ public class MessageCommandConfig extends ConfigManager {
         return new MessageRule();
     }
 
+    // 手写或旧版规则可能缺少字段。读取时不回写，缺失开关的规则默认停用。
+    private String readField(int index, String key) {
+        JsonObject rule = messageRules.getValueAsObject(index);
+        var field = rule.get(key);
+        return field != null && field.isJsonPrimitive() ? field.getAsString() : "";
+    }
+
     public boolean getRuleEnabled(int index) {
-        return messageRules.getValue().get(index)
-            .getAsJsonObject().get("enabled").getAsBoolean();
+        return Boolean.parseBoolean(readField(index, "enabled"));
     }
 
     public void setRuleEnabled(int index, boolean enabled) {
-        JsonObject rule = messageRules.getValue().get(index).getAsJsonObject();
-        rule.remove("enabled");
-        rule.addProperty("enabled", enabled);
+        messageRules.getValueAsObject(index).addProperty("enabled", enabled);
     }
 
     public String getRuleMatcher(int index) {
-        return messageRules.getValue().get(index)
-            .getAsJsonObject().get("matcher").getAsString();
+        return readField(index, "matcher");
     }
 
     public void setRuleMatcher(int index, String matcher) {
-        JsonObject rule = messageRules.getValue().get(index).getAsJsonObject();
-        rule.remove("matcher");
-        rule.addProperty("matcher", matcher);
+        messageRules.getValueAsObject(index).addProperty("matcher", matcher);
     }
 
     public String getRuleCommand(int index) {
-        return messageRules.getValue().get(index)
-            .getAsJsonObject().get("command").getAsString();
+        return readField(index, "command");
     }
 
     public void setRuleCommand(int index, String command) {
-        JsonObject rule = messageRules.getValue().get(index).getAsJsonObject();
-        rule.remove("command");
-        rule.addProperty("command", command);
+        messageRules.getValueAsObject(index).addProperty("command", command);
     }
 
     public String getRuleDescription(int index) {
-        return messageRules.getValue().get(index)
-            .getAsJsonObject().get("description").getAsString();
+        return readField(index, "description");
     }
 
     public void setRuleDescription(int index, String description) {
-        JsonObject rule = messageRules.getValue().get(index).getAsJsonObject();
-        rule.remove("description");
-        rule.addProperty("description", description);
+        messageRules.getValueAsObject(index).addProperty("description", description);
     }
-
-    
 }
 
 class MessageRule {

@@ -65,10 +65,11 @@ public class MessageCommandGui {
         MessageRule defaultRule = MESSAGE_COMMAND_CONFIG.getDefaultRule();
         for (int i = 0; i < MESSAGE_COMMAND_CONFIG.messageRules.size(); i++) {
             final int index = i;
+            if (!MESSAGE_COMMAND_CONFIG.messageRules.getRaw(index).isJsonObject()) continue;
 
             String description = MESSAGE_COMMAND_CONFIG.getRuleDescription(index);
             OptionGroup.Builder group = OptionGroup.createBuilder()
-                .name(MESSAGE_COMMAND_CONFIG.getRuleDescription(index).isEmpty() ? 
+                .name(description.isEmpty() ?
                     T.tl("messageCommand.match.name") : T.l(description))
                 .description(
                     OptionDescription.of(T.tl("messageCommand.match.desc")));
