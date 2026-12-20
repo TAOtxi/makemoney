@@ -125,7 +125,11 @@ public class AutoDropConfig extends ConfigManager {
     }
 
     public Item getStdMatchItem(int index) {
-        Item matchItem = getGson().fromJson(matchItemLists.getValue().get(index), Item.class);
+        JsonObject raw = matchItemLists.getValueAsObject(index);
+        if (!hasValidFields(raw)) {
+            throw new IllegalArgumentException("Invalid fields in matchItemLists[" + index + "]");
+        }
+        Item matchItem = getGson().fromJson(raw, Item.class);
 
         if (matchItem.name.isBlank() || matchItem.id.isBlank()) {
             return null;
@@ -276,28 +280,43 @@ public class AutoDropConfig extends ConfigManager {
         throw new IllegalArgumentException("Invalid enabled flag in matchItemLists[" + index + "]");
     }
 
-    // 只判断编辑器能否读取字段，错误正则仍允许在界面中直接修正。
+    // 旧配置允许省略可选字段。显式写入的错误值不能被 Gson 强转或当成默认值。
+    private static boolean hasValidFields(JsonObject item) {
+        if (!isString(item.get("name")) || !isString(item.get("id"))) return false;
+        if (item.has("tags")) {
+            if (!item.get("tags").isJsonArray()) return false;
+            for (JsonElement tag : item.getAsJsonArray("tags")) {
+                if (!isString(tag)) return false;
+            }
+        }
+        if (item.has("enchantments")) {
+            if (!item.get("enchantments").isJsonObject()) return false;
+            for (var entry : item.getAsJsonObject("enchantments").entrySet()) {
+                if (!isIntegerAtLeast(entry.getValue(), 0)) return false;
+            }
+        }
+        return (!item.has("durability") || isIntegerAtLeast(item.get("durability"), -2))
+            && (!item.has("minEnchantRequir") || isIntegerAtLeast(item.get("minEnchantRequir"), -1));
+    }
+
+    private static boolean isString(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString();
+    }
+
+    private static boolean isIntegerAtLeast(JsonElement value, int min) {
+        if (!value.isJsonPrimitive()) return false;
+        try {
+            return Integer.parseInt(value.getAsString()) >= min;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     boolean canEditMatchItem(int index) {
         try {
             isMatchItemEnabled(index);
-            JsonObject item = matchItemLists.getValueAsObject(index);
-            if (!item.has("name") || !item.get("name").isJsonPrimitive()
-                    || !item.has("id") || !item.get("id").isJsonPrimitive()
-                    || !item.has("tags") || !item.get("tags").isJsonArray()
-                    || !item.has("enchantments") || !item.get("enchantments").isJsonObject()
-                    || !item.has("minEnchantRequir")) return false;
-
-            for (JsonElement tag : item.getAsJsonArray("tags")) {
-                if (!tag.isJsonPrimitive()) return false;
-            }
-            for (var entry : item.getAsJsonObject("enchantments").entrySet()) {
-                if (!entry.getValue().isJsonPrimitive()) return false;
-                entry.getValue().getAsInt();
-            }
-            if (item.has("durability")) item.get("durability").getAsInt();
-            item.get("minEnchantRequir").getAsInt();
-            return true;
-        } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
+            return hasValidFields(matchItemLists.getValueAsObject(index));
+        } catch (IllegalArgumentException | IllegalStateException e) {
             return false;
         }
     }
@@ -327,13 +346,7 @@ public class AutoDropConfig extends ConfigManager {
     public int getMatchItemDurability(int index) {
         JsonObject item = matchItemLists.getValue().get(index).getAsJsonObject();
 
-        // 兼容旧版不存在durability字段的情况，以后记得删掉
-        if (!item.has("durability")) {
-            item.addProperty("durability", 0);
-            return 0;
-        }
-
-        return item.get("durability").getAsInt();
+        return item.has("durability") ? item.get("durability").getAsInt() : 0;
     }
 
     public void setMatchItemDurability(int index, int durability) {
@@ -343,9 +356,8 @@ public class AutoDropConfig extends ConfigManager {
     }
 
     public List<String> getMatchItemTags(int index) {
-        JsonArray tags = matchItemLists.getValue().get(index).getAsJsonObject()
-            .get("tags").getAsJsonArray();
-        return jsonArrayToListStr(tags);
+        JsonObject item = matchItemLists.getValueAsObject(index);
+        return item.has("tags") ? jsonArrayToListStr(item.getAsJsonArray("tags")) : List.of();
     }
 
     public String getMatchTagsStr(int index) {
@@ -360,8 +372,8 @@ public class AutoDropConfig extends ConfigManager {
     }
 
     public int getMatchItemMinEnchantRequir(int index) {
-        return matchItemLists.getValue().get(index).getAsJsonObject()
-            .get("minEnchantRequir").getAsInt();
+        JsonObject item = matchItemLists.getValueAsObject(index);
+        return item.has("minEnchantRequir") ? item.get("minEnchantRequir").getAsInt() : -1;
     }
 
     public void setMatchItemMinEnchantRequir(int index, int minEnchantRequir) {
@@ -371,8 +383,9 @@ public class AutoDropConfig extends ConfigManager {
     }
 
     public Map<String, Integer> getMatchItemEnchantments(int index) {
-        Map<String, JsonElement> enchantments = matchItemLists.getValue().get(index).getAsJsonObject()
-            .get("enchantments").getAsJsonObject().asMap();
+        JsonObject item = matchItemLists.getValueAsObject(index);
+        if (!item.has("enchantments")) return Map.of();
+        Map<String, JsonElement> enchantments = item.getAsJsonObject("enchantments").asMap();
         Map<String, Integer> enchantmentsMap = new HashMap<>();
         for (Map.Entry<String, JsonElement> entry: enchantments.entrySet()) {
             enchantmentsMap.put(entry.getKey(), entry.getValue().getAsInt());
