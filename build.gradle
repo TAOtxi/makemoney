@@ -55,6 +55,29 @@ tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
 }
 
+// 独立运行纯逻辑检查，不启动游戏，也不把检查代码打进模组。
+sourceSets {
+	verification {
+		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+		runtimeClasspath += sourceSets.main.runtimeClasspath
+	}
+}
+
+def regressionCheck = tasks.register('regressionCheck', JavaExec) {
+	group = 'verification'
+	description = 'Check task scheduling, configuration and rule parsing without a Minecraft client.'
+	classpath = sourceSets.verification.runtimeClasspath
+	mainClass = 'cn.taotxi.Makemoney.util.RegressionCheck'
+	workingDir = temporaryDir
+	enableAssertions = true
+	maxHeapSize = '64m'
+	jvmArgs '-XX:+UseSerialGC', '-XX:ActiveProcessorCount=1', '-XX:TieredStopAtLevel=1'
+}
+
+tasks.named('check') {
+	dependsOn regressionCheck
+}
+
 java {
 	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
 	// if it is present.
