@@ -267,8 +267,39 @@ public class AutoDropConfig extends ConfigManager {
     }
 
     public boolean isMatchItemEnabled(int index) {
-        return matchItemLists.getValue().get(index).getAsJsonObject()
-            .get("enabled").getAsBoolean();
+        JsonElement enabled = matchItemLists.getValueAsObject(index).get("enabled");
+        if (enabled != null && enabled.isJsonPrimitive()) {
+            String value = enabled.getAsString();
+            if ("true".equalsIgnoreCase(value)) return true;
+            if ("false".equalsIgnoreCase(value)) return false;
+        }
+        throw new IllegalArgumentException("Invalid enabled flag in matchItemLists[" + index + "]");
+    }
+
+    // 只判断编辑器能否读取字段，错误正则仍允许在界面中直接修正。
+    boolean canEditMatchItem(int index) {
+        try {
+            isMatchItemEnabled(index);
+            JsonObject item = matchItemLists.getValueAsObject(index);
+            if (!item.has("name") || !item.get("name").isJsonPrimitive()
+                    || !item.has("id") || !item.get("id").isJsonPrimitive()
+                    || !item.has("tags") || !item.get("tags").isJsonArray()
+                    || !item.has("enchantments") || !item.get("enchantments").isJsonObject()
+                    || !item.has("minEnchantRequir")) return false;
+
+            for (JsonElement tag : item.getAsJsonArray("tags")) {
+                if (!tag.isJsonPrimitive()) return false;
+            }
+            for (var entry : item.getAsJsonObject("enchantments").entrySet()) {
+                if (!entry.getValue().isJsonPrimitive()) return false;
+                entry.getValue().getAsInt();
+            }
+            if (item.has("durability")) item.get("durability").getAsInt();
+            item.get("minEnchantRequir").getAsInt();
+            return true;
+        } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
+            return false;
+        }
     }
 
     public String getMatchItemName(int index) {
@@ -362,8 +393,10 @@ public class AutoDropConfig extends ConfigManager {
     }
 
     public String getMatchItemDescription(int index) {
-        return matchItemLists.getValue().get(index).getAsJsonObject()
-            .get("description").getAsString();
+        JsonElement item = matchItemLists.getRaw(index);
+        if (!item.isJsonObject()) return "";
+        JsonElement description = item.getAsJsonObject().get("description");
+        return description != null && description.isJsonPrimitive() ? description.getAsString() : "";
     }
 
     public void setMatchItemDescription(int index, String description) {

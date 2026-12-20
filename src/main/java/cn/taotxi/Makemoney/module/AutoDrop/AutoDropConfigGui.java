@@ -426,6 +426,7 @@ public class AutoDropConfigGui {
 
             for (int i=0; i<CONFIG.matchItemLists.size(); i++) {
                 final int index = i;
+                if (!CONFIG.canEditMatchItem(index)) continue;
 
                 matchGroup.option(Factory.addToggleOption(
                     T.l(CONFIG.getMatchItemDescription(index)),
@@ -440,7 +441,7 @@ public class AutoDropConfigGui {
             return category;
         }
 
-        Item DEFAULT_MATCH_ITEM = CONFIG.getDefaultMatchItem();
+        Item DEFAULT_MATCH_ITEM = new Item();
         for (int i=0; i<CONFIG.matchItemLists.size(); i++) {
             final int index = i;
             String desc = CONFIG.getMatchItemDescription(index);
@@ -448,8 +449,9 @@ public class AutoDropConfigGui {
                 T.tl("autodrop.matchItem.description") : 
                 T.l(desc);
 
+            boolean editable = CONFIG.canEditMatchItem(index);
             OptionGroup.Builder matchGroup = OptionGroup.createBuilder()
-                    .name(matchName)
+                    .name(editable ? matchName : T.tl("autodrop.matchItem.invalid", index + 1))
                     .description(OptionDescription.of(T.tl("autodrop.matchItem.description.desc")));
             
 
@@ -465,7 +467,13 @@ public class AutoDropConfigGui {
                 .build()
             );
 
-             matchGroup.option(Factory.addToggleOption(
+            if (!editable) {
+                // 损坏项显示原始下标和删除按钮，不阻止其余规则打开和编辑。
+                category.group(matchGroup.build());
+                continue;
+            }
+
+            matchGroup.option(Factory.addToggleOption(
                 T.tl("autodrop.matchItem.enabled"),
                 T.tl("autodrop.matchItem.enabled.desc"),
                 DEFAULT_MATCH_ITEM.enabled,

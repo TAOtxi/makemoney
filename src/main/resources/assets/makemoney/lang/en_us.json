@@ -162,6 +162,7 @@
     "makemoney.autodrop.matchItem.remove.desc": "Remove this match item",
     "makemoney.autodrop.matchItem.comment": "Comment",
     "makemoney.autodrop.matchItem.comment.desc": "Comment for this match item",
+    "makemoney.autodrop.matchItem.invalid": "Rule %d is malformed. Fix it in the config file or remove it here.",
     "makemoney.autodrop.matchItem.enabled": "Enabled",
     "makemoney.autodrop.matchItem.enabled.desc": "Whether to enable this match item.",
     "makemoney.autodrop.matchItem.itemName": "Item name",

@@ -162,6 +162,7 @@
     "makemoney.autodrop.matchItem.remove.desc": "移除此匹配条件",
     "makemoney.autodrop.matchItem.comment": "备注",
     "makemoney.autodrop.matchItem.comment.desc": "匹配条件的备注",
+    "makemoney.autodrop.matchItem.invalid": "第 %d 条规则格式无效，请修改配置文件或删除该条规则",
     "makemoney.autodrop.matchItem.enabled": "是否启用",
     "makemoney.autodrop.matchItem.enabled.desc": "关闭后，将禁用此匹配条件",
     "makemoney.autodrop.matchItem.itemName": "物品名称",
