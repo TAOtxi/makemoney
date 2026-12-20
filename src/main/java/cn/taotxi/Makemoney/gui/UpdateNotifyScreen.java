@@ -56,7 +56,7 @@ public class UpdateNotifyScreen extends ConfirmScreen {
         column.addChild(Button.builder(
                 T.tl("gui.dialog.update.modrinth"),
                 button -> {
-                    openLink(modrinthUrl);
+                    Util.getPlatform().openUri(modrinthUrl);
                     ignoreAndBack();
                 }
         ).width(BUTTON_WIDTH).build());
@@ -64,7 +64,7 @@ public class UpdateNotifyScreen extends ConfirmScreen {
         column.addChild(Button.builder(
                 T.tl("gui.dialog.update.github"),
                 button -> {
-                    openLink(githubUrl);
+                    Util.getPlatform().openUri(githubUrl);
                     ignoreAndBack();
                 }
         ).width(BUTTON_WIDTH).build());
@@ -77,11 +77,6 @@ public class UpdateNotifyScreen extends ConfirmScreen {
 
     @Override
     public void onClose() {
-        back();
-    }
-
-    private void openLink(String url) {
-        Util.getPlatform().openUri(url);
         back();
     }
 

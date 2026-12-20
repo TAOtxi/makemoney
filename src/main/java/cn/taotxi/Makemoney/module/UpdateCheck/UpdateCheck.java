@@ -215,27 +215,23 @@ public class UpdateCheck {
     }
 
     private static void tryNotify() {
+        Status currentStatus = status;
+        var config = MakemoneyConfig.getInstance();
+        if (!config.updateNotifyEnabled.getValue() || currentStatus == Status.FAILED
+                || currentStatus == Status.NO_UPDATE) {
+            stopNotifyTask();
+            return;
+        }
+        if (currentStatus == Status.PENDING) return;
+
+        // 只有确实有更新才等待主菜单，避免在世界内轮询一个已结束的请求。
         Minecraft client = Minecraft.getInstance();
         Screen currentScreen = client.gui.screen();
-
-        // 等主菜单出现
-        if (!(currentScreen instanceof TitleScreen)) {
-            return;
-        }
-
-        Status currentStatus = status;
-        if (currentStatus == Status.PENDING) {
-            return;
-        }
-
+        if (!(currentScreen instanceof TitleScreen)) return;
         stopNotifyTask();
 
-        if (currentStatus != Status.UPDATE_AVAILABLE) {
-            return;
-        }
-
         String newVersion = latestVersion;
-        String ignoredVersion = MakemoneyConfig.getInstance().updateNotifyIgnoredVersion.getValue();
+        String ignoredVersion = config.updateNotifyIgnoredVersion.getValue();
         if (!ignoredVersion.isEmpty() && VersionUtil.compare(ignoredVersion, newVersion) >= 0) {
             Makemoney.LOGGER.info("Version {} has been ignored, skip notification.", newVersion);
             return;
