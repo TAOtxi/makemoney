@@ -362,7 +362,7 @@ public class ConfigScreen {
                     savePending(screen);
                     IgnoreMessage.addPresetIgnoreList();
                     NINETEEN_WORLD_CONFIG.saveConfig();
-                    reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -374,7 +374,7 @@ public class ConfigScreen {
                     savePending(screen);
                     NINETEEN_WORLD_CONFIG.ignoreList.clear();
                     NINETEEN_WORLD_CONFIG.saveConfig();
-                    reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -420,7 +420,7 @@ public class ConfigScreen {
     }
 
 
-    public static void reload(YACLScreen screen, Screen parent, boolean saveConfig, Function<Screen, Screen> createConfigScreen) {
+    public static void reload(YACLScreen screen, Screen parent, Function<Screen, Screen> createConfigScreen) {
         Minecraft client = Minecraft.getInstance();
         double x = client.mouseHandler.xpos();
         double y = client.mouseHandler.ypos();
@@ -430,10 +430,8 @@ public class ConfigScreen {
                     : screen.tabNavigationBar.getTabs().indexOf(screen.tabManager.getCurrentTab());
             if (tab == -1)
                 tab = 0;
-            if (saveConfig) {
-                screen.finishOrSave();
-            }
-            screen.onClose(); // In case finishOrSave doesn't close it.
+            // 操作按钮在修改配置前按需调用 savePending，重建时不能再应用旧界面中的值。
+            screen.onClose();
             YACLScreen newScreen = (YACLScreen) createConfigScreen.apply(parent);
             client.gui.setScreen(newScreen);
             try {

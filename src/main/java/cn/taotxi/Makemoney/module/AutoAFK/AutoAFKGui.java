@@ -214,7 +214,7 @@ public class AutoAFKGui {
                     ConfigScreen.savePending(yaclScreen);
                     CONFIG.addPositionCheckItem(defaultItem);
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(yaclScreen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -270,7 +270,7 @@ public class AutoAFKGui {
                     CONFIG.setPositionCheckItemType(i, isBallType ? "cuboid" : "ball");
                     CONFIG.positionCheckItems.triggerConfigChange();
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(yaclScreen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
             );
@@ -345,7 +345,7 @@ public class AutoAFKGui {
                     ConfigScreen.savePending(yaclScreen);
                     CONFIG.removePositionCheckItem(i);
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(yaclScreen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
             );

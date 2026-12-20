@@ -33,7 +33,7 @@ public class MessageCommandGui {
                 .action((screen, option) -> {
                     ConfigScreen.savePending(screen);
                     MESSAGE_COMMAND_CONFIG.reloadConfig();
-                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -45,7 +45,7 @@ public class MessageCommandGui {
                     ConfigScreen.savePending(screen);
                     MESSAGE_COMMAND_CONFIG.messageRules.clear();
                     MESSAGE_COMMAND_CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -57,7 +57,7 @@ public class MessageCommandGui {
                     ConfigScreen.savePending(screen);
                     MESSAGE_COMMAND_CONFIG.addRule();
                     MESSAGE_COMMAND_CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -117,7 +117,7 @@ public class MessageCommandGui {
                     ConfigScreen.savePending(screen);
                     MESSAGE_COMMAND_CONFIG.removeRule(index);
                     MESSAGE_COMMAND_CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
             );

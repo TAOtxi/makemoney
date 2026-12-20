@@ -79,9 +79,10 @@ public class AutoDropConfigGui {
                 .description(OptionDescription.of(T.tl("autodrop.ignoreCurrentSlot.desc")))
                 .action((yaclScreen, button) -> {
                     if (Minecraft.getInstance().player == null) return;
+                    ConfigScreen.savePending(yaclScreen);
                     CONFIG.ignoreSlots.setValue(InventoryUtil.getInventoryNotEmptySlots());
-                    CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, AutoDropConfigGui::createScreen);
+                    CONFIG.saveIfChanged();
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -184,11 +185,12 @@ public class AutoDropConfigGui {
                 .action((yaclScreen, button) -> {
                     LocalPlayer player = Minecraft.getInstance().player;
                     if (player == null) return;
+                    ConfigScreen.savePending(yaclScreen);
                     CONFIG.throwYaw.setValue(Math.round(player.getYRot() * 100) / 100.0f);
                     CONFIG.throwPitch.setValue(Math.round(player.getXRot() * 100) / 100.0f);
                     CONFIG.throwWay.setValue(ThrowWay.ROTATION);
-                    CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, true, AutoDropConfigGui::createScreen);
+                    CONFIG.saveIfChanged();
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -201,11 +203,12 @@ public class AutoDropConfigGui {
                 .text(throwConfigText)
                 .description(OptionDescription.of(T.tl("autodrop.throwType.desc")))
                 .action((yaclScreen, button) -> {
+                    ConfigScreen.savePending(yaclScreen);
                     CONFIG.throwWay.setValue(
                         CONFIG.throwWay.equals(ThrowWay.DIRECTION) ? 
                         ThrowWay.ROTATION : ThrowWay.DIRECTION);
-                    CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, true, AutoDropConfigGui::createScreen);
+                    CONFIG.saveIfChanged();
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -248,7 +251,7 @@ public class AutoDropConfigGui {
                     CONFIG.resetConfig();
                     AutoDrop.enabled = false;
                     AutoDrop.onConfigChange();
-                    ConfigScreen.reload(yaclScreen, parent, false, AutoDropConfigGui::createScreen);
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -259,7 +262,7 @@ public class AutoDropConfigGui {
                 .action((yaclScreen, button) -> {
                     CONFIG.reloadConfig();
                     AutoDrop.onConfigChange();
-                    ConfigScreen.reload(yaclScreen, parent, false, AutoDropConfigGui::createScreen);
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -373,8 +376,8 @@ public class AutoDropConfigGui {
                 .action((yaclScreen, button) -> {
                     ConfigScreen.savePending(yaclScreen);
                     CONFIG.addMatchItem();
-                    CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, AutoDropConfigGui::createScreen);
+                    CONFIG.saveIfChanged();
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -385,8 +388,8 @@ public class AutoDropConfigGui {
                 .action((yaclScreen, button) -> {
                     ConfigScreen.savePending(yaclScreen);
                     CONFIG.addPresetItems();
-                    CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, AutoDropConfigGui::createScreen);
+                    CONFIG.saveIfChanged();
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -397,8 +400,8 @@ public class AutoDropConfigGui {
                 .action((yaclScreen, button) -> {
                     ConfigScreen.savePending(yaclScreen);
                     CONFIG.matchItemLists.resetValue();
-                    CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, AutoDropConfigGui::createScreen);
+                    CONFIG.saveIfChanged();
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -414,8 +417,8 @@ public class AutoDropConfigGui {
                 .action((yaclScreen, button) -> {
                     ConfigScreen.savePending(yaclScreen);
                     CONFIG.foldMatchItemLists.setValue(!foldMatchItemLists);
-                    CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, AutoDropConfigGui::createScreen);
+                    CONFIG.saveIfChanged();
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
         );
@@ -461,8 +464,8 @@ public class AutoDropConfigGui {
                 .action((yaclScreen, button) -> {
                     ConfigScreen.savePending(yaclScreen);
                     CONFIG.removeMatchItem(index);
-                    CONFIG.saveConfig();
-                    ConfigScreen.reload(yaclScreen, parent, false, AutoDropConfigGui::createScreen);
+                    CONFIG.saveIfChanged();
+                    ConfigScreen.reload(yaclScreen, parent, AutoDropConfigGui::createScreen);
                 })
                 .build()
             );

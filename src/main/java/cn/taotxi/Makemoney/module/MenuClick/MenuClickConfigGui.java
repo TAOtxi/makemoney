@@ -25,7 +25,7 @@ public class MenuClickConfigGui {
                 .description(OptionDescription.of(T.tl("menuClick.reload.desc")))
                 .action((screen, option) -> {
                     CONFIG.reloadConfig();
-                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -37,7 +37,7 @@ public class MenuClickConfigGui {
                     ConfigScreen.savePending(screen);
                     CONFIG.removeAllTasks();
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -48,7 +48,7 @@ public class MenuClickConfigGui {
                     ConfigScreen.savePending(screen);
                     CONFIG.addClickTask();
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
@@ -123,7 +123,7 @@ public class MenuClickConfigGui {
                     ConfigScreen.savePending(screen);
                     CONFIG.removeTask(index);
                     CONFIG.saveConfig();
-                    ConfigScreen.reload(screen, parent, false, ConfigScreen::getConfigScreen);
+                    ConfigScreen.reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
             );
