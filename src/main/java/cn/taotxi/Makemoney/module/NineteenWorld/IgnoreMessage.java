@@ -69,11 +69,11 @@ public class IgnoreMessage {
             "^<\\w{1,16}> (?:\\d+(?:\\.\\d+)?|all)$"
         );
         // 一次加入全部预设，避免每追加一条就重新编译整个列表。
-        List<String> current = CONFIG.ignoreList.getValueAsList();
-        var existing = new HashSet<>(current);
+        var existing = new HashSet<>(CONFIG.ignoreList.getValueAsList());
+        var merged = CONFIG.ignoreList.getValue().deepCopy();
         for (String pattern : list) {
-            if (existing.add(pattern)) current.add(pattern);
+            if (existing.add(pattern)) merged.add(pattern);
         }
-        if (current.size() != CONFIG.ignoreList.size()) CONFIG.ignoreList.setValue(current);
+        if (merged.size() != CONFIG.ignoreList.size()) CONFIG.ignoreList.setValue(merged);
     }
 }

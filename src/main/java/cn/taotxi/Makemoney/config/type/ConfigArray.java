@@ -121,6 +121,8 @@ public class ConfigArray<T> implements IConfigBase<JsonArray> {
         JsonArray jsonList = getValue();
         List<T> list = new ArrayList<>(jsonList.size());
         for (JsonElement element : jsonList) {
+            // 字符串列表直接用于 YACL 绑定，手写的 null 或对象不能交给字符串控件。
+            if (elementType == String.class && !element.isJsonPrimitive()) continue;
             list.add(convertJsonElement(element, elementType));
         }
         return list;
