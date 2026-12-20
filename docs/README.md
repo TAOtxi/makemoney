@@ -26,28 +26,35 @@ ohhhhhhh <br>
 [history.md](./history.md)
 
 ### 配置界面
-通过 `/makemoney config` / `/mn config` 指令或 `Mod Menu` 菜单打开配置界面。
+通过 `/makemoney config`、`/mn config` 或 Mod Menu 打开配置界面。可在命令后加分页编号，例如 `/mn config 6` 打开模块入口。
+
+| 编号 | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 分页 | 拾玖世界 | 钓鱼与修补 | 挂机 | 消息屏蔽 | 消息命令 | 菜单点击 | 模块入口 |
 
 ## Feature
 
 ### 🗑️ 自动丢弃 (AutoDrop)
 根据设置的匹配条件，将背包内的不需要的物品丢弃。<br>
 条件可设置名字、id、耐久、标签、附魔词条匹配。<br>
-一般用于搞冲突附魔装备，或者钓鱼佬的懒人分类。<br>
+物品 ID 或名称不需要限制时填 `*`。白名单没有启用的规则，或已启用的规则未填完整时，自动清理和 `/ad test` 都会暂停。可用 `/ad config` 补全规则或逐条删除损坏的规则。
+
+**注意物品丢失风险。** `/ad test` 会按规则实际丢弃物品，即使自动丢弃处于关闭状态。`/ad clean` 会直接清空主背包和快捷栏（槽位 9–44），忽略白名单和受保护槽位。
+
 基础命令：
 ```bash
 /autodrop                      # 别名 /ad
 /ad help                       # 查看帮助
 /ad on | off                   # 开启/关闭丢弃功能
-/ad clean                      # 清空背包
+/ad clean                      # 清空主背包和快捷栏，忽略保护槽位
 /ad config                     # 打开配置界面
 /ad reload                     # 重新加载配置
 /ad interval <tick>            # 设置定时触发丢弃的间隔（单位：tick）
-/ad test                       # 手动触发一次丢弃功能
+/ad test                       # 按规则实际丢弃一次
 /ad ignore
        ├── current             # 忽略当前背包内不为空的槽位
        ├── clear               # 清空忽略列表
-       └── set <1,2,3,...>     # 设置忽略的槽位，使用逗号分隔
+       └── set 9,10,11         # 设置忽略槽位（9–44），用逗号分隔
 /ad timeTrigger on | off       # 开启/关闭 时间触发丢弃功能
 /ad itemTrigger on | off       # 开启/关闭 拾取指定掉落物触发丢弃功能
 /ad containerTrigger on | off  # 开启/关闭 打开容器时触发丢弃功能
@@ -72,7 +79,7 @@ ohhhhhhh <br>
 背包内存在合金装备时，自动从容器中拿取经验修补进行附魔（可搭配自动钓鱼）<br>
 基础命令：
 ```bash
-/mendingHelper                    # 别名 /mh
+/mendinghelper                    # 别名 /mh
 /mh config                        # 打开配置界面
 /mh autoreplace on | off          # 开启/关闭 自动替换经验修补装备到副手
 /mh autoenchant on | off          # 开启/关闭 自动为装备附魔经验修补
@@ -106,11 +113,10 @@ ohhhhhhh <br>
 /ar help                   # 查看帮助
 /ar on | off               # 开启/关闭自动骑乘
 /ar config                 # 打开配置界面
-/ar distance <distance>    # 设置骑乘判断范围
 /ar smoothHead on | off    # 开启/关闭光滑头功能
 /ar target <name>          # 锁定目标玩家
 /ar interval <tick>        # 设置判断周期（单位：tick）
-/ar reset                  # 重置所有设置
+/ar reset                  # 仅重置骑乘目标、判断周期和光滑头设置
 ```
 
 ### 😇自动复活
@@ -129,10 +135,10 @@ ohhhhhhh <br>
 配置界面已预设好一些屏蔽规则，比如猜单词、扫地机、小道消息等。
 
 ### 🎯 菜单点击 (menuClick)
-可自定义点击菜单的位置、方式以及点击间隔。<br>
+任务会先校验完整的动作列表。点击范围限于当前箱子菜单的槽位，按住 Ctrl 可停止所有菜单任务。<br>
 基础命令：
 ```bash
-/menuClick                  # 别名 /click
+/menuclick                  # 别名 /click
 /click help                 # 查看帮助
 /click config               # 打开配置界面
 /click run <task_name>      # 执行指定任务

@@ -17,32 +17,40 @@ But it also has many common features.<br>
 ohhhhhhh <br>
 
 ## Prerequisites
-[Yacl >=3.8.2+1.21.11-fabric](https://modrinth.com/mod/yacl)
+[Yacl >=3.9.6+26.2-fabric](https://modrinth.com/mod/yacl)
 
 ## Changelog
 [history.md](./history_en.md)
 
 ### Config Gui
-Through command `/makemoney config` or `Mod Menu`.
+Open settings with `/makemoney config`, `/mn config` or Mod Menu. Add a tab number to open it directly. For example, `/mn config 6` opens the module list.
+
+| Tab | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Settings | 19 World | Fishing and mending | AFK | Ignore messages | Message commands | Menu clicks | Modules |
 
 ## Feature
 
 ### 🗑️ AutoDrop
 Discard unnecessary items in the inventory according to the set matching criteria.<br>
-Conditions can be set with names, id, durability, tags and enchantments.<br>
+Match by name, ID, durability, tags or enchantments. Use `*` for an unrestricted name or ID. In whitelist mode, automatic cleanup and `/ad test` pause when no rules are enabled or an enabled rule is incomplete. Use `/ad config` to complete a rule or remove a damaged entry.
+
+**Risk of item loss.** `/ad test` drops items according to your rules even when AutoDrop is off. `/ad clean` empties your main inventory and hotbar (slots 9–44), including whitelisted items and protected slots.
+
 Basic commands:
 ```bash
 /autodrop                      # Alias /ad
 /ad help                       # Show help
 /ad on | off                   # Enable/disable AutoDrop
+/ad clean                      # Empty inventory and hotbar, including protected slots
 /ad config                     # Open config gui
 /ad reload                     # Reload config
 /ad interval <tick>            # Set interval for drop
-/ad test                       # Manual trigger drop
+/ad test                       # Drop items once using the current rules
 /ad ignore
        ├── current             # Ignore current slot that is not empty
        ├── clear               # Clear ignore list
-       └── set <1,2,3,...>     # Set ignore slots, separated by ","
+       └── set 9,10,11         # Protect slots 9–44 using a comma-separated list
 /ad timeTrigger on | off       # Enable/disable time trigger drop
 /ad itemTrigger on | off       # Enable/disable item trigger drop
 /ad containerTrigger on | off  # Enable/disable container trigger drop
@@ -68,7 +76,7 @@ When standing on a gold block, automatically trigger equipment salvage (mcmmo)<b
 When there is netherite equipment in the backpack, it automatically retrieves mending book from the container to enchant<br>
 Basic commands:
 ```bash
-/mendingHelper                    # Alias /mh
+/mendinghelper                    # Alias /mh
 /mh config                        # Open config gui
 /mh autoreplace on | off          # Enable/disable automatic replacement of mending equipment to the offhand
 /mh autoenchant on | off          # Enable/disable automatic enchantment of mending book for equipment
@@ -103,11 +111,10 @@ Basic commands:
 /ar help                   # Show help
 /ar on | off               # Enable/disable AutoRide
 /ar config                 # Open config gui
-/ar distance <distance>    # Set judgment distance
 /ar smoothHead on | off    # Enable/disable smooth head feature
 /ar target <name>          # Lock target player name
 /ar interval <tick>        # Set check interval
-/ar reset                  # Reset all settings
+/ar reset                  # Reset only the ride target, interval and smoothHead setting
 ```
 
 ### 😇 AutoRespawn
@@ -127,9 +134,9 @@ More detailed introduction please refer to the mod config gui in the game.<br>
 Customize the message rule to ignore. <br>
 
 ### 🎯 MenuClick
-Customize the menu click slot, way, and interval. <br>
+All actions are validated before a task starts. Clicks are limited to slots in the chest menu. Hold Ctrl to stop all menu tasks.<br>
 ```bash
-/menuClick                  # Alias /click
+/menuclick                  # Alias /click
 /click help                 # Show help
 /click config               # Open config gui
 /click run <task_name>      # Run task with specified name
