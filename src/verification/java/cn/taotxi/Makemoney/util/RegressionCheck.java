@@ -8,6 +8,7 @@ import java.util.List;
 import cn.taotxi.Makemoney.config.ConfigManager;
 import cn.taotxi.Makemoney.config.type.ConfigArray;
 import cn.taotxi.Makemoney.config.type.ConfigInteger;
+import cn.taotxi.Makemoney.gui.IgnoreMessageGuiCheck;
 import cn.taotxi.Makemoney.module.AutoDrop.DropCheck;
 import cn.taotxi.Makemoney.module.MenuClick.MenuCheck;
 import cn.taotxi.Makemoney.module.MessageCommand.MessageCheck;
@@ -30,6 +31,7 @@ public final class RegressionCheck {
         MenuCheck.run();
         MessageCheck.run();
         IgnoreMessageCheck.run(loader.getConfigDir().resolve("makemoney/nineteenworld.json"));
+        IgnoreMessageGuiCheck.run();
     }
 
     private static void checkScheduling() {

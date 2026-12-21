@@ -15,6 +15,7 @@ import com.google.common.base.Function;
 
 import cn.taotxi.Makemoney.Makemoney;
 import cn.taotxi.Makemoney.config.MakemoneyConfig;
+import cn.taotxi.Makemoney.config.type.ConfigArray;
 import cn.taotxi.Makemoney.module.AutoDrop.AutoDropConfigGui;
 import cn.taotxi.Makemoney.module.AutoFish.AutoFishConfig;
 import cn.taotxi.Makemoney.module.MendingHelper.MendingHelperConfig;
@@ -338,7 +339,7 @@ public class ConfigScreen {
     }
 
 
-    private static ConfigCategory.Builder createIgnoreMessageCategory(Screen parent) {
+    static ConfigCategory.Builder createIgnoreMessageCategory(Screen parent) {
         ConfigCategory.Builder ignoreMessageCategory = ConfigCategory.createBuilder()
                 .name(T.tl("ignore"))
                 .tooltip(T.tl("ignore.desc"));
@@ -355,49 +356,57 @@ public class ConfigScreen {
                 NINETEEN_WORLD_CONFIG.ignoreEnabled::setValue
         ));
 
+        ignoreGroup.option(Factory.addToggleOption(
+                T.tl("ignore.mode"),
+                T.tl("ignore.mode.desc"),
+                NINETEEN_WORLD_CONFIG.ignoreWhitelistMode.getDefaultValue(),
+                NINETEEN_WORLD_CONFIG.ignoreWhitelistMode::getValue,
+                NINETEEN_WORLD_CONFIG.ignoreWhitelistMode::setValue,
+                T.tl("ignore.whitelist"),
+                T.tl("ignore.blacklist")
+        ));
+
+        // 两个编辑器始终绑定各自的列表，保存前切换模式也不会把待应用的规则写到另一个名单。
+        var blacklist = createMessageList("ignore.blacklist", NINETEEN_WORLD_CONFIG.ignoreList);
+        var whitelist = createMessageList("ignore.whitelist", NINETEEN_WORLD_CONFIG.ignoreWhitelist);
         ignoreGroup.option(ButtonOption.createBuilder()
                 .name(T.tl("ignore.preset"))
                 .description(OptionDescription.of(T.tl("ignore.preset.desc")))
                 .action((screen, option) -> {
                     savePending(screen);
                     IgnoreMessage.addPresetIgnoreList();
-                    NINETEEN_WORLD_CONFIG.saveConfig();
+                    NINETEEN_WORLD_CONFIG.saveIfChanged();
                     reload(screen, parent, ConfigScreen::getConfigScreen);
                 })
                 .build()
         );
-
-        ignoreGroup.option(ButtonOption.createBuilder()
-                .name(T.tl("ignore.deleteAll"))
-                .description(OptionDescription.of(T.tl("ignore.deleteAll.desc")))
-                .action((screen, option) -> {
-                    savePending(screen);
-                    NINETEEN_WORLD_CONFIG.ignoreList.clear();
-                    NINETEEN_WORLD_CONFIG.saveConfig();
-                    reload(screen, parent, ConfigScreen::getConfigScreen);
-                })
-                .build()
-        );
-
+        ignoreGroup.option(clearMessageList("ignore.clearBlacklist", blacklist));
+        ignoreGroup.option(clearMessageList("ignore.clearWhitelist", whitelist));
 
         ignoreMessageCategory.group(ignoreGroup.build());
-        ignoreMessageCategory.group(ListOption.<String>createBuilder()
-                    .name(T.tl("ignore.regex"))
-                    .description(OptionDescription.of(T.tl("ignore.regex.desc")))
-                    .binding(
-                        List.of(),
-                        NINETEEN_WORLD_CONFIG.ignoreList::getValueAsList,
-                        NINETEEN_WORLD_CONFIG.ignoreList::setValue
-                    )
-                    .initial("")
-                    .controller(StringControllerBuilder::create)
-                    .build()
-            );
-
+        ignoreMessageCategory.group(blacklist);
+        ignoreMessageCategory.group(whitelist);
         return ignoreMessageCategory;
     }
 
-    
+    private static ListOption<String> createMessageList(String key, ConfigArray<String> rules) {
+        return ListOption.<String>createBuilder()
+                .name(T.tl(key))
+                .description(OptionDescription.of(T.tl(key + ".desc")))
+                .binding(List.of(), rules::getValueAsList, rules::setValue)
+                .initial("")
+                .controller(StringControllerBuilder::create)
+                .build();
+    }
+
+    private static ButtonOption clearMessageList(String key, ListOption<String> rules) {
+        return ButtonOption.createBuilder()
+                .name(T.tl(key))
+                .description(OptionDescription.of(T.tl(key + ".desc")))
+                .action((screen, option) -> rules.requestSetDefault())
+                .build();
+    }
+
     private static ConfigCategory.Builder createConfigCategory(Screen parent) {
         ConfigCategory.Builder moduleCategory = ConfigCategory.createBuilder()
                 .name(T.tl("gui.config.module"));
