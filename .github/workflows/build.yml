@@ -5,6 +5,12 @@ on:
     tags:
       - 'v*'
       - '*beta*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '只补发 GitHub Release，填写已有标签（如 v2.8.4+26.2）'
+        required: true
+        type: string
 
 jobs:
   build-and-release:
@@ -14,6 +20,9 @@ jobs:
     steps:
       - name: checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          persist-credentials: false
       
       - name: validate gradle wrapper
         uses: gradle/actions/wrapper-validation@v4
@@ -30,7 +39,8 @@ jobs:
       - name: build
         run: ./gradlew build
 
-      - name: upload
+      - name: Upload to Modrinth and CurseForge
+        if: github.event_name == 'push'
         uses: Kir-Antipov/mc-publish@v3.3
         with:
 
@@ -45,10 +55,16 @@ jobs:
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           curseforge-files: build/libs/!(*-@(dev|sources|javadoc)).jar
 
-          github-token: ${{ secrets.RELEASE_TOKEN }}
-          github-files: build/libs/*.jar
-
           dependencies: |
             YetAnotherConfigLib@3.9.6+26.2-fabric(required){modrinth:1eAoo2KR}{curseforge:667299}#(ignore:github)
             fabric-api@0.156.0+26.2(required){modrinth:P7dR8mSH}{curseforge:306612}#(ignore:github)
             Mod Menu@20.0.1(optional){modrinth:mOgUt4GM}{curseforge:308702}#(ignore:github)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          IS_BETA: ${{ contains(inputs.tag || github.ref_name, 'beta') }}
+        run: |
+          gh release create --verify-tag --title "$RELEASE_TAG" --notes-file CHANGELOG.md \
+            --prerelease="$IS_BETA" -- "$RELEASE_TAG" build/libs/*.jar
