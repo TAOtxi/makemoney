@@ -11,6 +11,7 @@ import cn.taotxi.Makemoney.config.type.ConfigInteger;
 import cn.taotxi.Makemoney.module.AutoDrop.DropCheck;
 import cn.taotxi.Makemoney.module.MenuClick.MenuCheck;
 import cn.taotxi.Makemoney.module.MessageCommand.MessageCheck;
+import cn.taotxi.Makemoney.module.NineteenWorld.IgnoreMessageCheck;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class RegressionCheck {
@@ -28,6 +29,7 @@ public final class RegressionCheck {
         DropCheck.run();
         MenuCheck.run();
         MessageCheck.run();
+        IgnoreMessageCheck.run(loader.getConfigDir().resolve("makemoney/nineteenworld.json"));
     }
 
     private static void checkScheduling() {

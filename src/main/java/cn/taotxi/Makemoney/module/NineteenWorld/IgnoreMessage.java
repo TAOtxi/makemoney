@@ -8,6 +8,7 @@ import java.util.regex.PatternSyntaxException;
 
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 
 import cn.taotxi.Makemoney.util.MLogger;
@@ -16,38 +17,46 @@ public class IgnoreMessage {
     public static final String MODULE_NAME = "ignoremessage";
     private static final MLogger logger = new MLogger(MODULE_NAME);
     private static final NineteenWorldConfig CONFIG = NineteenWorldConfig.getInstance();
-    private static final List<Pattern> ignorePatterns = new ArrayList<>();
+    private static List<Pattern> blacklist = List.of();
+    private static List<Pattern> whitelist = List.of();
 
     public static void initialize() {
-        CONFIG.ignoreList.onChange(
-            (oldValue, newValue) -> {
-                ignorePatterns.clear();
-                for (JsonElement pattern : newValue) {
-                    if (!pattern.isJsonPrimitive() || pattern.getAsString().isEmpty()) continue;
-                    try {
-                        ignorePatterns.add(Pattern.compile(pattern.getAsString()));
-                    } catch (PatternSyntaxException e) {
-                        logger.warn("Invalid ignore pattern: {}", pattern.getAsString(), e);
-                    }
-                }
-            }
-        );
+        CONFIG.ignoreList.onChange((oldValue, rules) -> blacklist = compile(CONFIG.ignoreList.getKey(), rules));
+        CONFIG.ignoreWhitelist.onChange((oldValue, rules) -> whitelist = compile(CONFIG.ignoreWhitelist.getKey(), rules));
         CONFIG.ignoreList.triggerConfigChange();
+        CONFIG.ignoreWhitelist.triggerConfigChange();
+    }
+
+    private static List<Pattern> compile(String key, JsonArray rules) {
+        List<Pattern> patterns = new ArrayList<>();
+        for (int i = 0; i < rules.size(); i++) {
+            JsonElement rule = rules.get(i);
+            if (!rule.isJsonPrimitive() || rule.getAsString().isEmpty()) continue;
+            try {
+                patterns.add(Pattern.compile(rule.getAsString()));
+            } catch (PatternSyntaxException e) {
+                logger.warn("Invalid regular expression in {}: {}", key + "[" + i + "]", e.getMessage());
+            }
+        }
+        return patterns;
     }
 
     public static boolean hasActiveRules() {
-        return !ignorePatterns.isEmpty() && CONFIG.ignoreEnabled.getValue();
+        // 空白名单也必须进入过滤流程，否则 Mixin 的快速返回会放行全部消息。
+        return CONFIG.ignoreEnabled.getValue() && (CONFIG.ignoreWhitelistMode.getValue() || !blacklist.isEmpty());
     }
 
     public static boolean isIgnored(String message) {
-        for (Pattern pattern : ignorePatterns) {
-            if (pattern.matcher(message).find()) return true;
+        if (!CONFIG.ignoreEnabled.getValue()) return false;
+        boolean whitelistMode = CONFIG.ignoreWhitelistMode.getValue();
+        for (Pattern pattern : whitelistMode ? whitelist : blacklist) {
+            if (pattern.matcher(message).find()) return !whitelistMode;
         }
-        return false;
+        return whitelistMode;
     }
 
     public static void handleChatMessage(String message, CallbackInfo ci) {
-        if (hasActiveRules() && isIgnored(message)) {
+        if (isIgnored(message)) {
             ci.cancel();
         }
     }

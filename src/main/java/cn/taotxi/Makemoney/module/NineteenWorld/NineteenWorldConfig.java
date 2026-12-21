@@ -27,7 +27,10 @@ public class NineteenWorldConfig extends ConfigManager {
 
     /******************* Ignore *******************/
     public final ConfigBoolean ignoreEnabled                 = new ConfigBoolean("ignoreEnabled", false, "是否启用屏蔽消息功能", this);
-    public final ConfigArray<String>   ignoreList            = new ConfigArray<String>("ignoreList", "屏蔽规则", this, String.class);
+    public final ConfigBoolean ignoreWhitelistMode           = new ConfigBoolean("ignoreWhitelistMode", false, "使用消息白名单", this);
+    // 旧版 ignoreList 本来就是黑名单，沿用原键避免升级时丢失规则。
+    public final ConfigArray<String> ignoreList              = new ConfigArray<>("ignoreList", "消息黑名单", this, String.class);
+    public final ConfigArray<String> ignoreWhitelist         = new ConfigArray<>("ignoreWhitelist", "消息白名单", this, String.class);
 
     /******************* RightClickRide *******************/
     public final ConfigBoolean rightClickRideEnabled         = new ConfigBoolean("rightClickRideEnabled", true, "是否启用右键骑乘功能", this);
