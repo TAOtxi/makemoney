@@ -133,7 +133,19 @@ More detailed introduction please refer to the mod config gui in the game.<br>
 
 
 ### 🚫 IgnoreMessage
-Customize the message rule to ignore. <br>
+
+Open `/mn config 3`, turn on **Enable message filtering**, and select a **Filter mode**. Enter one regular expression per entry in the corresponding list and save.
+
+| Mode | Any rule matches | No match | No valid rules |
+| --- | --- | --- | --- |
+| Blacklist (default) | Hide | Show | Show all |
+| Whitelist | Show | Hide | **Hide all** |
+
+For example, `advertisement` in the blacklist hides system messages containing that word. With `^\[Notice\]` as the only whitelist entry, only system messages starting with `[Notice]` appear. Rules use Java regular expressions and can match part of a message. Empty entries and invalid patterns are skipped.
+
+- Each list can be edited and cleared separately. Switching modes preserves both lists. **Add blacklist presets** saves pending edits before adding presets to the blacklist.
+- The existing `ignoreEnabled` switch and `ignoreList` blacklist in `config/makemoney/nineteenworld.json` are preserved. The new `ignoreWhitelistMode` defaults to `false` and `ignoreWhitelist` starts empty.
+- Filtering applies to messages delivered through the server system chat packet. Message commands run before filtering. Disable filtering to see all messages again without deleting either list.
 
 ### 🎯 MenuClick
 All actions are validated before a task starts. Clicks are limited to slots in the chest menu. Hold Ctrl to stop all menu tasks.<br>
