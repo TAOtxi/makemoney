@@ -1,3 +1,14 @@
+### v2.8.4+26.2
+- Switch between independent message blacklists and whitelists in `/mn config 3`. Existing rules stay in the blacklist. A whitelist with no valid rules hides all system messages.
+- AutoDrop indexes exact item IDs and compiles patterns ahead of time. Incomplete whitelists and damaged rules pause cleanup. Crafter actions are limited to the nine input slots.
+- Mending and shulker box tasks wait for the correct menu to sync. AutoFish avoids duplicate reeling and stale casts after world changes.
+- Menu tasks validate actions before running. Message commands follow configuration order and skip invalid patterns. Position checks accept either corner order.
+- Reduced recurring work in task scheduling, player list sorting, riding and update checks. Task cancellation and replacement take effect in the same tick.
+- Settings preserve pending edits and save only changed modules. Damaged files get separate backups. Use `/mn config 6` to open the module list. `/ar reset` only resets riding settings.
+
+### v2.8.3+26.2
+- AutoFish stops casting when a fishing rod has 5 or fewer durability points left to prevent it from breaking when reeling in an entity.
+
 ### v2.8.2+26.2
 Add help menu:
 - The `help` sub-command of every module now shows a generated help menu listing all sub-commands with their descriptions
