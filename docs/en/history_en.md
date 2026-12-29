@@ -1,3 +1,6 @@
+### v2.8.5+26.2
+- The message filter now shows only the active list and its controls. Switching modes saves edits on this page and immediately displays and applies the other list. Switch back to see your previous rules.
+
 ### v2.8.4+26.2
 - Switch between independent message blacklists and whitelists in `/mn config 3`. Existing rules stay in the blacklist. A whitelist with no valid rules hides all system messages.
 - AutoDrop indexes exact item IDs and compiles patterns ahead of time. Incomplete whitelists and damaged rules pause cleanup. Crafter actions are limited to the nine input slots.
