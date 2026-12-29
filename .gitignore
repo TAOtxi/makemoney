@@ -43,3 +43,5 @@ tmp*
 
 # 本地草稿与预览产物
 .artifact/
+
+.worktree/

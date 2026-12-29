@@ -7,7 +7,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import org.lwjgl.glfw.GLFW;
@@ -15,7 +14,6 @@ import com.google.common.base.Function;
 
 import cn.taotxi.Makemoney.Makemoney;
 import cn.taotxi.Makemoney.config.MakemoneyConfig;
-import cn.taotxi.Makemoney.config.type.ConfigArray;
 import cn.taotxi.Makemoney.module.AutoDrop.AutoDropConfigGui;
 import cn.taotxi.Makemoney.module.AutoFish.AutoFishConfig;
 import cn.taotxi.Makemoney.module.MendingHelper.MendingHelperConfig;
@@ -24,14 +22,12 @@ import cn.taotxi.Makemoney.module.MenuClick.MenuClickConfigGui;
 import cn.taotxi.Makemoney.module.MessageCommand.MessageCommandConfig;
 import cn.taotxi.Makemoney.module.MessageCommand.MessageCommandGui;
 import cn.taotxi.Makemoney.module.NineteenWorld.AutoRide;
-import cn.taotxi.Makemoney.module.NineteenWorld.IgnoreMessage;
 import cn.taotxi.Makemoney.module.NineteenWorld.NineteenWorldConfig;
 import cn.taotxi.Makemoney.module.AutoAFK.AutoAFKConfig;
 import cn.taotxi.Makemoney.module.AutoAFK.AutoAFKGui;
 import cn.taotxi.Makemoney.util.T;
 import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.ConfigCategory;
-import dev.isxander.yacl3.api.ListOption;
 import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.api.OptionDescription;
 import dev.isxander.yacl3.api.OptionFlag;
@@ -79,8 +75,7 @@ public class ConfigScreen {
         ConfigCategory.Builder autoAFKCategory = AutoAFKGui.createAutoAFKCategory(parent);
         builder.category(autoAFKCategory.build());
 
-        ConfigCategory.Builder ignoreMessageCategory = createIgnoreMessageCategory(parent);
-        builder.category(ignoreMessageCategory.build());
+        builder.category(new IgnoreMessageCategory());
 
         ConfigCategory.Builder messageRuleCategory = MessageCommandGui.createMessageRuleCategory(parent);
         builder.category(messageRuleCategory.build());
@@ -338,74 +333,6 @@ public class ConfigScreen {
         return fishCategory;
     }
 
-
-    static ConfigCategory.Builder createIgnoreMessageCategory(Screen parent) {
-        ConfigCategory.Builder ignoreMessageCategory = ConfigCategory.createBuilder()
-                .name(T.tl("ignore"))
-                .tooltip(T.tl("ignore.desc"));
-
-        OptionGroup.Builder ignoreGroup = OptionGroup.createBuilder()
-                .name(T.tl("ignore"))
-                .description(OptionDescription.of(T.tl("ignore.desc")));
-
-        ignoreGroup.option(Factory.addToggleOption(
-                T.tl("ignore.enabled"),
-                T.tl("ignore.enabled.desc"),
-                NINETEEN_WORLD_CONFIG.ignoreEnabled.getDefaultValue(),
-                NINETEEN_WORLD_CONFIG.ignoreEnabled::getValue,
-                NINETEEN_WORLD_CONFIG.ignoreEnabled::setValue
-        ));
-
-        ignoreGroup.option(Factory.addToggleOption(
-                T.tl("ignore.mode"),
-                T.tl("ignore.mode.desc"),
-                NINETEEN_WORLD_CONFIG.ignoreWhitelistMode.getDefaultValue(),
-                NINETEEN_WORLD_CONFIG.ignoreWhitelistMode::getValue,
-                NINETEEN_WORLD_CONFIG.ignoreWhitelistMode::setValue,
-                T.tl("ignore.whitelist"),
-                T.tl("ignore.blacklist")
-        ));
-
-        // 两个编辑器始终绑定各自的列表，保存前切换模式也不会把待应用的规则写到另一个名单。
-        var blacklist = createMessageList("ignore.blacklist", NINETEEN_WORLD_CONFIG.ignoreList);
-        var whitelist = createMessageList("ignore.whitelist", NINETEEN_WORLD_CONFIG.ignoreWhitelist);
-        ignoreGroup.option(ButtonOption.createBuilder()
-                .name(T.tl("ignore.preset"))
-                .description(OptionDescription.of(T.tl("ignore.preset.desc")))
-                .action((screen, option) -> {
-                    savePending(screen);
-                    IgnoreMessage.addPresetIgnoreList();
-                    NINETEEN_WORLD_CONFIG.saveIfChanged();
-                    reload(screen, parent, ConfigScreen::getConfigScreen);
-                })
-                .build()
-        );
-        ignoreGroup.option(clearMessageList("ignore.clearBlacklist", blacklist));
-        ignoreGroup.option(clearMessageList("ignore.clearWhitelist", whitelist));
-
-        ignoreMessageCategory.group(ignoreGroup.build());
-        ignoreMessageCategory.group(blacklist);
-        ignoreMessageCategory.group(whitelist);
-        return ignoreMessageCategory;
-    }
-
-    private static ListOption<String> createMessageList(String key, ConfigArray<String> rules) {
-        return ListOption.<String>createBuilder()
-                .name(T.tl(key))
-                .description(OptionDescription.of(T.tl(key + ".desc")))
-                .binding(List.of(), rules::getValueAsList, rules::setValue)
-                .initial("")
-                .controller(StringControllerBuilder::create)
-                .build();
-    }
-
-    private static ButtonOption clearMessageList(String key, ListOption<String> rules) {
-        return ButtonOption.createBuilder()
-                .name(T.tl(key))
-                .description(OptionDescription.of(T.tl(key + ".desc")))
-                .action((screen, option) -> rules.requestSetDefault())
-                .build();
-    }
 
     private static ConfigCategory.Builder createConfigCategory(Screen parent) {
         ConfigCategory.Builder moduleCategory = ConfigCategory.createBuilder()
